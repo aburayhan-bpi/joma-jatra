@@ -108,12 +108,12 @@ export default function MonthlySheetPage() {
     toast.success("Excel statement downloaded");
   };
 
-  const handleExportPdf = () => {
+  const handleExportPdf = async () => {
     if (!matrix || matrix.rows.length === 0) {
       toast.error("No data available to export");
       return;
     }
-    exportMonthlyMatrixPdf(matrix, year);
+    await exportMonthlyMatrixPdf(matrix, year);
     toast.success("PDF statement downloaded");
   };
 

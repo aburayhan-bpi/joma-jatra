@@ -18,6 +18,7 @@ import {
   getMemberBalance,
   validateReturnPayoutFee,
 } from "../../shared/accounting.service";
+import { notifyManagersOfPendingRequest } from "../../shared/approval-notification";
 import { safeSendEmail } from "../../shared/email";
 import { buildReturnReceiptEmail } from "../../shared/email-templates";
 import {
@@ -170,6 +171,7 @@ export async function createReturn(
     reason?: string;
     returnType?: ReturnType;
   },
+  requestOrigin?: string,
 ) {
   await connectDB();
 
@@ -379,6 +381,28 @@ export async function createReturn(
         reviewedByName: actor.name,
         newNetBalance: updatedBalance.netBalance,
       }),
+    });
+  } else if (status === "PENDING") {
+    const accountDoc = record.paymentAccountId
+      ? await PaymentAccountModel.findById(record.paymentAccountId)
+          .select("accountName")
+          .lean()
+      : null;
+
+    await notifyManagersOfPendingRequest({
+      kind: "RETURN",
+      requesterId: actor.id,
+      requesterName: targetMember.name,
+      requesterRole: actor.role,
+      amount: record.amount,
+      date: record.returnDate,
+      returnType: record.returnType,
+      paymentAccountName: accountDoc?.accountName || null,
+      paymentMethod: record.paymentMethod || null,
+      recipientAccount: record.recipientAccount || null,
+      trxId: record.trxId,
+      noteOrReason: record.reason,
+      appBaseUrl: requestOrigin,
     });
   }
 

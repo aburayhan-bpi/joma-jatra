@@ -1,6 +1,7 @@
 "use client";
 
 import AppSelect from "@/components/shared/AppSelect";
+import CopyButton from "@/components/shared/CopyButton";
 import CustomButton from "@/components/shared/CustomButton";
 import CustomModal from "@/components/shared/CustomModal";
 import PayoutFeeField from "@/components/shared/PayoutFeeField";
@@ -133,9 +134,20 @@ function ReviewReturnContent({
         </div>
         <div className="col-span-2">
           <p className="text-muted-foreground">Recipient Account</p>
-          <p className="font-medium text-foreground mt-0.5">
-            {returnEntry.recipientAccount || "Not specified"}
-          </p>
+          {returnEntry.recipientAccount ? (
+            <div className="inline-flex items-center gap-1 mt-0.5">
+              <span className="font-medium font-mono text-foreground">
+                {returnEntry.recipientAccount}
+              </span>
+              <CopyButton
+                value={returnEntry.recipientAccount}
+                label="Recipient account"
+                size="xs"
+              />
+            </div>
+          ) : (
+            <p className="font-medium text-foreground mt-0.5">Not specified</p>
+          )}
         </div>
         {returnEntry.reason && (
           <div className="col-span-2">

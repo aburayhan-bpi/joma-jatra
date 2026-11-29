@@ -147,7 +147,7 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
         exportMemberAuditExcel(member, fullEntries);
         toast.success("Complete member Excel statement downloaded");
       } else {
-        exportMemberAuditPdf(member, fullEntries);
+        await exportMemberAuditPdf(member, fullEntries);
         toast.success("Complete member PDF statement downloaded");
       }
     } catch {

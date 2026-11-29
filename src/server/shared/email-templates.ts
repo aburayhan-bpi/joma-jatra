@@ -1063,3 +1063,194 @@ export function buildChargeAllocationEmail(params: {
     html,
   };
 }
+
+/* ==========================================================================
+   7. PENDING DEPOSIT / RETURN APPROVAL ALERT (For Active Cashiers & Admin)
+   ========================================================================== */
+
+export function buildPendingApprovalRequestEmail(params: {
+  kind: "DEPOSIT" | "RETURN";
+  recipientName: string;
+  recipientRole: "ADMIN" | "CASHIER";
+  requesterName: string;
+  requesterRole: string;
+  amount: number;
+  date: Date | string;
+  month?: string;
+  returnType?: string;
+  paymentAccountName?: string | null;
+  paymentMethod?: string | null;
+  recipientAccount?: string | null;
+  trxId?: string | null;
+  noteOrReason?: string | null;
+  appBaseUrl?: string;
+}): EmailTemplatePayload {
+  const isDeposit = params.kind === "DEPOSIT";
+  const baseUrl = getAppBaseUrl(params.appBaseUrl);
+  const reviewPath = isDeposit
+    ? "/dashboard/deposits?status=PENDING"
+    : "/dashboard/returns?status=PENDING";
+  const reviewUrl = `${baseUrl}${reviewPath}`;
+  const dateLabel = formatShortDate(params.date);
+  const methodLabel = formatMethodName(params.paymentMethod);
+  const accentColor = isDeposit ? "#046c4e" : "#1e3a4c";
+  const badgeBg = isDeposit ? "#e9f4ef" : "#fcf4e6";
+  const badgeBorder = isDeposit ? "#b7decb" : "#e8cfa0";
+  const badgeTextColor = isDeposit ? "#046c4e" : "#a15c07";
+  const typeLabel = isDeposit ? "Deposit Request" : "Return Request";
+  const isSelfCashierRequest = params.requesterRole === "CASHIER";
+
+  const detailRows: Array<{ label: string; value: string; mono?: boolean }> = [
+    {
+      label: "Requested By",
+      value: `${params.requesterName} (${params.requesterRole})`,
+    },
+    { label: "Request Date", value: dateLabel },
+  ];
+
+  if (isDeposit && params.month) {
+    detailRows.push({
+      label: "Savings Month",
+      value: formatMonthText(params.month),
+    });
+  }
+  if (!isDeposit && params.returnType) {
+    detailRows.push({
+      label: "Return Type",
+      value: params.returnType.replace(/_/g, " "),
+    });
+  }
+  if (params.paymentAccountName || params.paymentMethod) {
+    detailRows.push({
+      label: isDeposit ? "Sent To Account" : "Preferred Method",
+      value: params.paymentAccountName
+        ? `${params.paymentAccountName} (${methodLabel})`
+        : methodLabel,
+    });
+  }
+  if (!isDeposit && params.recipientAccount) {
+    detailRows.push({
+      label: "Payout Account",
+      value: params.recipientAccount,
+      mono: true,
+    });
+  }
+  if (params.trxId) {
+    detailRows.push({
+      label: "Transaction ID",
+      value: params.trxId,
+      mono: true,
+    });
+  }
+  if (params.noteOrReason) {
+    detailRows.push({
+      label: isDeposit ? "Member Note" : "Reason",
+      value: params.noteOrReason,
+    });
+  }
+
+  const rowsHtml = detailRows
+    .map(
+      (row) => `
+                <tr>
+                  <td style="padding:7px 0;color:#64748b;">${escapeHtml(row.label)}</td>
+                  <td style="padding:7px 0;text-align:right;${row.mono ? `font-family:${MONO_STACK};` : ""}font-weight:600;color:#0f172a;word-break:break-word;">${escapeHtml(row.value)}</td>
+                </tr>`,
+    )
+    .join("");
+
+  const roleGuidance = isSelfCashierRequest
+    ? "Note: This request was submitted by a Cashier for themselves and cannot be self-approved."
+    : params.recipientRole === "CASHIER"
+      ? "Please verify the payment details and approve or reject this request from the dashboard."
+      : "Sent to active Cashiers and Admin so pending requests can be verified without delay.";
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  ${FONT_LINK}
+</head>
+<body style="margin:0;padding:0;background:#eef2f5;font-family:${FONT_STACK};color:#0f172a;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f5;padding:30px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #d1dce5;border-top:4px solid ${accentColor};border-radius:4px;overflow:hidden;">
+          <tr>
+            <td style="padding:20px 26px;border-bottom:1px solid #e2e8f0;background:#ffffff;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td>${renderLogoImg(36, params.appBaseUrl)}</td>
+                  <td align="right" valign="middle">
+                    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#a15c07;">Approval Needed</div>
+                    <div style="font-size:12px;font-weight:600;color:#0f172a;margin-top:2px;">${escapeHtml(typeLabel)}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:26px 26px 20px 26px;text-align:center;background:#f8fafc;">
+              <div style="display:inline-block;padding:3px 10px;background:${badgeBg};border:1px solid ${badgeBorder};border-radius:2px;font-size:10px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:${badgeTextColor};margin-bottom:10px;">
+                Pending Verification &bull; ${escapeHtml(typeLabel)}
+              </div>
+              <div style="font-family:${MONO_STACK};font-size:32px;font-weight:700;color:#0f172a;letter-spacing:-0.5px;line-height:1.15;">
+                ${escapeHtml(formatTakaText(params.amount))}
+              </div>
+              <div style="font-size:13px;color:#475569;margin-top:6px;">
+                Submitted by <strong style="color:#0f172a;">${escapeHtml(params.requesterName)}</strong> &bull; Awaiting manager review
+              </div>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:0 26px;">
+              <div style="border-top:1px dashed #cbd5e1;height:1px;"></div>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:20px 26px;">
+              <p style="margin:0 0 12px 0;font-size:13px;color:#334155;">
+                Hi ${escapeHtml(params.recipientName)}, a new ${isDeposit ? "deposit" : "return"} request is waiting for approval:
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;">
+                ${rowsHtml}
+              </table>
+
+              <div style="margin-top:14px;padding:10px 12px;background:#f8fafc;border-left:3px solid ${accentColor};font-size:12px;color:#334155;line-height:1.5;">
+                ${escapeHtml(roleGuidance)}
+              </div>
+
+              <div style="margin-top:18px;text-align:center;">
+                <a href="${escapeHtml(reviewUrl)}" style="display:inline-block;padding:11px 22px;background:${accentColor};color:#ffffff;font-size:13px;font-weight:600;text-decoration:none;border-radius:4px;">
+                  Review ${isDeposit ? "Deposit" : "Return"} Request &rarr;
+                </a>
+              </div>
+            </td>
+          </tr>
+
+          <tr>
+            <td style="padding:14px 26px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;">
+              JomaJatra Approval Alert &bull; Once reviewed, the member will receive an automated confirmation email.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const plainDetails = detailRows
+    .map((row) => `${row.label}: ${row.value}`)
+    .join("\n");
+
+  return {
+    subject: `Approval Needed: ${params.requesterName} requested ${formatBdtPlain(params.amount)} (${typeLabel})`,
+    text: `Hi ${params.recipientName},\n\nA new ${typeLabel} requires manager approval:\nAmount: ${formatBdtPlain(params.amount)}\n${plainDetails}\n\n${roleGuidance}\n\nReview here: ${reviewUrl}`,
+    html,
+  };
+}

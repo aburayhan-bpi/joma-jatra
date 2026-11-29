@@ -1,5 +1,6 @@
 "use client";
 
+import CopyButton from "@/components/shared/CopyButton";
 import InlineLoader from "@/components/shared/InlineLoader";
 import LedgerStatCard from "@/components/shared/LedgerStatCard";
 import PageHeader from "@/components/shared/PageHeader";
@@ -28,7 +29,6 @@ import {
   CalendarCheck2,
   Check,
   CheckCircle2,
-  Copy,
   Eye,
   HandCoins,
   HeartHandshake,
@@ -82,7 +82,6 @@ export default function OverviewPage() {
   const [reviewDeposit, { isLoading: isReviewing }] =
     useReviewDepositMutation();
 
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [personalGoalModalOpen, setPersonalGoalModalOpen] = useState(false);
   const [cashBreakdownOpen, setCashBreakdownOpen] = useState(false);
@@ -93,18 +92,6 @@ export default function OverviewPage() {
   const [proofPreview, setProofPreview] = useState<ProofPreviewData | null>(
     null,
   );
-
-  // Copy payment account number to clipboard for fast bKash/Nagad/Bank sending
-  const handleCopyNumber = async (id: string, accountNumber: string) => {
-    try {
-      await navigator.clipboard.writeText(accountNumber);
-      setCopiedId(id);
-      toast.success("Account number copied");
-      setTimeout(() => setCopiedId(null), 1800);
-    } catch {
-      toast.error("Could not copy number");
-    }
-  };
 
   // Quick 1-click deposit approval directly from the overview queue
   const handleQuickApproveDeposit = async (depositId: string) => {
@@ -690,24 +677,16 @@ export default function OverviewPage() {
                         {getPaymentMethodLabel(acc.method)}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 mt-0.5">
+                    <div className="flex items-center gap-1 mt-0.5">
                       <span className="text-xs font-mono text-muted-foreground">
                         {acc.accountNumber}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleCopyNumber(acc.id, acc.accountNumber)
-                        }
-                        className="p-0.5 text-muted-foreground hover:text-primary cursor-pointer"
-                        title="Copy account number"
-                      >
-                        {copiedId === acc.id ? (
-                          <Check className="w-3 h-3 text-success" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                      </button>
+                      <CopyButton
+                        value={acc.accountNumber}
+                        label="Account number"
+                        size="xs"
+                        className="p-0.5 hover:bg-transparent"
+                      />
                     </div>
                   </div>
                   <p className="text-sm font-semibold text-foreground font-money shrink-0">

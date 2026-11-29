@@ -2,6 +2,7 @@
 
 import AppSelect from "@/components/shared/AppSelect";
 import CancelSubmitButton from "@/components/shared/CancelSubmitButton";
+import CopyButton from "@/components/shared/CopyButton";
 import CustomModal from "@/components/shared/CustomModal";
 import ProofUploadField from "@/components/shared/ProofUploadField";
 import { useGetPaymentAccountsQuery } from "@/redux/api/accounts/accountsApi";
@@ -235,16 +236,23 @@ function DepositForm({
       </div>
 
       {selectedAccount && (
-        <div className="rounded bg-muted/60 border border-border px-3 py-2 text-xs flex items-center justify-between">
-          <span className="text-muted-foreground">
+        <div className="rounded bg-muted/60 border border-border px-3 py-2 text-xs flex items-center justify-between gap-2">
+          <span className="text-muted-foreground truncate">
             Send to:{" "}
             <strong className="text-foreground">
               {selectedAccount.accountName}
             </strong>
           </span>
-          <span className="font-mono font-semibold text-primary">
-            {selectedAccount.accountNumber}
-          </span>
+          <div className="inline-flex items-center gap-1 shrink-0">
+            <span className="font-mono font-semibold text-primary">
+              {selectedAccount.accountNumber}
+            </span>
+            <CopyButton
+              value={selectedAccount.accountNumber}
+              label="Account number"
+              size="xs"
+            />
+          </div>
         </div>
       )}
 

@@ -114,6 +114,18 @@ export function handleApiError(error: unknown): NextResponse {
 }
 
 /**
+ * Resolves the live public request origin cleanly across proxies (Vercel/custom domains).
+ */
+export function getRequestOrigin(req: NextRequest): string {
+  const forwardedHost =
+    req.headers.get("x-forwarded-host") || req.headers.get("host");
+  const forwardedProto = req.headers.get("x-forwarded-proto") || "https";
+  return forwardedHost
+    ? `${forwardedProto}://${forwardedHost}`
+    : req.nextUrl.origin;
+}
+
+/**
  * Wraps Next.js route handlers with centralized error formatting.
  */
 export function withErrorHandler<TParams = Record<string, string>>(

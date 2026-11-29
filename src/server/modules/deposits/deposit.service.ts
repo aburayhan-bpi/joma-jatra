@@ -11,6 +11,7 @@ import {
   getAccountBalance,
   getMemberBalance,
 } from "../../shared/accounting.service";
+import { notifyManagersOfPendingRequest } from "../../shared/approval-notification";
 import { safeSendEmail } from "../../shared/email";
 import { buildDepositReceiptEmail } from "../../shared/email-templates";
 import {
@@ -167,6 +168,7 @@ export async function createDeposit(
     proofImage?: string;
     note?: string;
   },
+  requestOrigin?: string,
 ) {
   await connectDB();
 
@@ -260,7 +262,8 @@ export async function createDeposit(
     performedBy: actor.id,
   });
 
-  // Send deposit confirmation receipt when recorded directly as APPROVED
+  // Send deposit confirmation receipt when recorded directly as APPROVED,
+  // or alert active Cashiers & Admin when a pending deposit awaits verification
   if (status === "APPROVED" && targetMember.email) {
     const updatedBalance = await getMemberBalance(targetMember._id);
     await safeSendEmail({
@@ -277,6 +280,21 @@ export async function createDeposit(
         reviewedByName: actor.name,
         newNetBalance: updatedBalance.netBalance,
       }),
+    });
+  } else if (status === "PENDING") {
+    await notifyManagersOfPendingRequest({
+      kind: "DEPOSIT",
+      requesterId: actor.id,
+      requesterName: targetMember.name,
+      requesterRole: actor.role,
+      amount: deposit.amount,
+      date: depositDate,
+      month,
+      paymentAccountName: account.accountName,
+      paymentMethod: deposit.paymentMethod,
+      trxId: deposit.trxId,
+      noteOrReason: deposit.note,
+      appBaseUrl: requestOrigin,
     });
   }
 

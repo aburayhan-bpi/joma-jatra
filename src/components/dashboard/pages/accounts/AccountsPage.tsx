@@ -3,6 +3,7 @@
 import { Pagination } from "@/components/dashboard/pagination";
 import { SearchBar } from "@/components/dashboard/search-bar";
 import ConfirmModal from "@/components/shared/ConfirmModal";
+import CopyButton from "@/components/shared/CopyButton";
 import InlineLoader from "@/components/shared/InlineLoader";
 import PageHeader from "@/components/shared/PageHeader";
 import ProofPreviewModal, {
@@ -32,8 +33,6 @@ import {
 import useSetParamsForPagination from "@/utils/setParamsForPagination";
 import {
   ArrowLeftRight,
-  Check,
-  Copy,
   Eye,
   Pencil,
   Plus,
@@ -107,7 +106,6 @@ export default function AccountsPage() {
   const [restoreCharge, { isLoading: isRestoringCharge }] =
     useRestoreChargeMutation();
 
-  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<IPaymentAccount | null>(
     null,
@@ -129,17 +127,6 @@ export default function AccountsPage() {
     id: string;
     label: string;
   } | null>(null);
-
-  const handleCopy = async (id: string, number: string) => {
-    try {
-      await navigator.clipboard.writeText(number);
-      setCopiedId(id);
-      toast.success("Account number copied");
-      setTimeout(() => setCopiedId(null), 1800);
-    } catch {
-      toast.error("Failed to copy");
-    }
-  };
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -337,22 +324,12 @@ export default function AccountsPage() {
                       </td>
 
                       <td className="px-4 py-3">
-                        <div className="inline-flex items-center gap-1.5 font-mono text-xs text-foreground">
+                        <div className="inline-flex items-center gap-1 font-mono text-xs text-foreground">
                           <span>{acc.accountNumber}</span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleCopy(acc.id, acc.accountNumber)
-                            }
-                            className="p-1 rounded text-muted-foreground hover:text-primary hover:bg-muted cursor-pointer"
-                            title="Copy account number"
-                          >
-                            {copiedId === acc.id ? (
-                              <Check className="w-3.5 h-3.5 text-success" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
+                          <CopyButton
+                            value={acc.accountNumber}
+                            label="Account number"
+                          />
                         </div>
                       </td>
 

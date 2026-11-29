@@ -21,6 +21,7 @@ import {
 } from "../shared/accounting.service";
 import {
   buildChargeAllocationEmail,
+  buildPendingApprovalRequestEmail,
   buildReturnReceiptEmail,
   makeReceiptRef,
 } from "../shared/email-templates";
@@ -492,5 +493,55 @@ describe("Domain Zod Validations", () => {
     // Negative zero normalization
     expect(Object.is(roundMoney(-0), -0)).toBe(false);
     expect(roundMoney(-0)).toBe(0);
+  });
+
+  it("formats pending deposit and return approval alerts cleanly with role guidance and review links", () => {
+    const depositAlert = buildPendingApprovalRequestEmail({
+      kind: "DEPOSIT",
+      recipientName: "Abu Rayhan",
+      recipientRole: "ADMIN",
+      requesterName: "Rezwan",
+      requesterRole: "CASHIER",
+      amount: 1500,
+      date: new Date("2026-11-29T10:00:00Z"),
+      month: "2026-11",
+      paymentAccountName: "bKash Main",
+      paymentMethod: "BKASH",
+      trxId: "BKX9901",
+      noteOrReason: "<script>alert(1)</script> প্রথম ডিপোজিট",
+      appBaseUrl: "https://joma-jatra.vercel.app",
+    });
+
+    expect(depositAlert.subject).toContain("Approval Needed");
+    expect(depositAlert.subject).toContain("Rezwan");
+    expect(depositAlert.subject).toContain("Deposit Request");
+    expect(depositAlert.html).toContain(
+      "https://joma-jatra.vercel.app/dashboard/deposits?status=PENDING",
+    );
+    expect(depositAlert.html).toContain("cannot be self-approved");
+    expect(depositAlert.html).not.toContain("<script>alert(1)</script>");
+    expect(depositAlert.html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+
+    const returnAlert = buildPendingApprovalRequestEmail({
+      kind: "RETURN",
+      recipientName: "Rezwan",
+      recipientRole: "CASHIER",
+      requesterName: "Afif Hasan",
+      requesterRole: "MEMBER",
+      amount: 500,
+      date: new Date("2026-11-29T10:00:00Z"),
+      returnType: "PARTIAL",
+      paymentMethod: "NAGAD",
+      recipientAccount: "01700000002",
+      noteOrReason: "Emergency",
+      appBaseUrl: "https://joma-jatra.vercel.app",
+    });
+
+    expect(returnAlert.subject).toContain("Return Request");
+    expect(returnAlert.html).toContain(
+      "https://joma-jatra.vercel.app/dashboard/returns?status=PENDING",
+    );
+    expect(returnAlert.html).toContain("01700000002");
+    expect(returnAlert.text).toContain("Review here: https://joma-jatra.vercel.app/dashboard/returns?status=PENDING");
   });
 });

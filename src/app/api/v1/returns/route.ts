@@ -1,6 +1,9 @@
 import { sendResponse } from "@/server/core/api-response";
 import { requireAuth } from "@/server/core/auth-guard";
-import { withErrorHandler } from "@/server/core/route-handler";
+import {
+  getRequestOrigin,
+  withErrorHandler,
+} from "@/server/core/route-handler";
 import {
   createReturn,
   listReturns,
@@ -36,7 +39,7 @@ export const GET = withErrorHandler(async (req) => {
 export const POST = withErrorHandler(async (req) => {
   const actor = await requireAuth(req, ["ADMIN", "CASHIER", "MEMBER"]);
   const body = createReturnSchema.parse(await req.json());
-  const data = await createReturn(actor, body);
+  const data = await createReturn(actor, body, getRequestOrigin(req));
 
   return sendResponse({
     statusCode: 201,
