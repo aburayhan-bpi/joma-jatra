@@ -186,7 +186,10 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
             <p className="text-xs text-muted-foreground mt-1">
               {member.email}
               {member.phone ? ` • ${member.phone}` : ""} • Joined{" "}
-              {formatDate(member.joinedAt)}
+              {formatDate(member.joinedAt)} • ID:{" "}
+              <span className="font-mono text-foreground/80">
+                {member.id.slice(-8).toUpperCase()}
+              </span>
             </p>
             {member.leftAt && (
               <p className="text-xs text-gold-dark mt-1">

@@ -32,6 +32,7 @@ import {
   roundMoney,
 } from "../shared/normalize";
 import {
+  buildMemberSearchFilter,
   buildPaginationMeta,
   buildSearchFilter,
   escapeRegex,
@@ -543,5 +544,36 @@ describe("Domain Zod Validations", () => {
     );
     expect(returnAlert.html).toContain("01700000002");
     expect(returnAlert.text).toContain("Review here: https://joma-jatra.vercel.app/dashboard/returns?status=PENDING");
+  });
+
+  it("builds member search filter covering name/email/phone plus short hex suffix and full ObjectId", () => {
+    expect(buildMemberSearchFilter("")).toEqual({});
+
+    const textOnly = buildMemberSearchFilter("Abu Rayhan") as {
+      $or?: Array<Record<string, unknown>>;
+    };
+    expect(textOnly.$or).toHaveLength(3);
+
+    const suffixFilter = buildMemberSearchFilter("Member ID: BA0BA886") as {
+      $or?: Array<Record<string, unknown>>;
+    };
+    expect(suffixFilter.$or).toHaveLength(4);
+    expect(suffixFilter.$or?.[3]).toEqual({
+      $expr: {
+        $regexMatch: {
+          input: { $toString: "$_id" },
+          regex: "BA0BA886$",
+          options: "i",
+        },
+      },
+    });
+
+    const fullIdFilter = buildMemberSearchFilter(
+      "6b0416d166c353cb8a822fbb",
+    ) as {
+      $or?: Array<Record<string, unknown>>;
+    };
+    expect(fullIdFilter.$or).toHaveLength(4);
+    expect(String(fullIdFilter.$or?.[3]?._id)).toBe("6b0416d166c353cb8a822fbb");
   });
 });

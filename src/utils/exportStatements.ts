@@ -8,64 +8,113 @@ import * as XLSX from "xlsx";
 import { formatDate } from "./formatDate";
 import { formatMonthLabel, formatTaka, roundCurrency } from "./formatMoney";
 
-/**
- * Exports the Member × Month flexible savings matrix to an Excel (.xlsx) file.
- */
-export function exportMonthlyMatrixExcel(
-  matrix: IMonthlyMatrixData,
-  yearLabel = "All",
-) {
-  const headers = [
-    "Member",
-    "Role",
-    "Status",
-    ...matrix.months.map((m) => formatMonthLabel(m.month)),
-    "All-Time Saved (BDT)",
-    "All-Time Returned (BDT)",
-    "All-Time Charges (BDT)",
-    "All-Time Net (BDT)",
-  ];
-
-  const rows = matrix.rows.map((row) => [
-    row.name,
-    row.role,
-    row.status,
-    ...matrix.months.map((m) => {
-      const cell = row.monthlyBreakdown[m.month];
-      return cell === null ? "—" : cell.amount;
-    }),
-    row.totalDeposited,
-    row.totalReturned,
-    row.totalCharges || 0,
-    row.netBalance,
-  ]);
-
-  // Append monthly totals footer row with 2-decimal rounding
-  rows.push([
-    "Monthly Collected Total",
-    "",
-    "",
-    ...matrix.months.map((m) => roundCurrency(m.collectedAmount)),
-    roundCurrency(matrix.rows.reduce((sum, r) => sum + r.totalDeposited, 0)),
-    roundCurrency(matrix.rows.reduce((sum, r) => sum + r.totalReturned, 0)),
-    roundCurrency(matrix.rows.reduce((sum, r) => sum + (r.totalCharges || 0), 0)),
-    roundCurrency(matrix.rows.reduce((sum, r) => sum + r.netBalance, 0)),
-  ]);
-
-  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Monthly Savings");
-  XLSX.writeFile(workbook, `JomaJatra_Monthly_Sheet_${yearLabel}.xlsx`);
-}
-
-const LEDGER_DARK: [number, number, number] = [7, 42, 31];
-const LEDGER_MUTED: [number, number, number] = [85, 112, 102];
+const INK_DARK: [number, number, number] = [17, 24, 39];
+const INK_BODY: [number, number, number] = [51, 65, 85];
+const INK_MUTED: [number, number, number] = [115, 125, 138];
+const INK_EMERALD: [number, number, number] = [4, 108, 78];
+const INK_DEBIT: [number, number, number] = [161, 92, 7];
+const INK_REJECTED: [number, number, number] = [185, 28, 28];
+const LINE_SUBTLE: [number, number, number] = [218, 226, 222];
+const HEADER_BG: [number, number, number] = [244, 246, 245];
 
 interface PdfTextOptions {
   fontSize: number;
   bold?: boolean;
   color?: [number, number, number];
   maxWidth?: number;
+  align?: "left" | "right";
+}
+
+interface ExportTimeMeta {
+  timestampText: string;
+  fileDate: string;
+}
+
+let cachedLogoDataUrl: string | null | undefined;
+
+/**
+ * Formats consistent Asia/Dhaka (BDT) timestamp strings & dated file suffixes
+ * regardless of the user's browser timezone.
+ */
+function getExportTimeMeta(now = new Date()): ExportTimeMeta {
+  const datePart = now.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "Asia/Dhaka",
+  });
+  const timePart = now.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Dhaka",
+  });
+  const fileDate = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Dhaka",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+
+  return {
+    timestampText: `${datePart}, ${timePart} BDT`,
+    fileDate,
+  };
+}
+
+function formatLedgerMoney(amount: number): string {
+  const rounded = roundCurrency(amount);
+  const hasDecimals = Math.abs(rounded % 1) > 0.001;
+  return `BDT ${rounded.toLocaleString("en-IN", {
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+/**
+ * Loads `/joma-jatra-icononly.png` into a crisp PNG data URL once per session.
+ * Times out safely so offline/PWA exports never stall if the asset is unreachable.
+ */
+async function loadBrandLogoDataUrl(): Promise<string | null> {
+  if (cachedLogoDataUrl !== undefined) {
+    return cachedLogoDataUrl;
+  }
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return null;
+  }
+
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    let settled = false;
+    const finish = (result: string | null) => {
+      if (settled) return;
+      settled = true;
+      cachedLogoDataUrl = result;
+      resolve(result);
+    };
+
+    const timer = setTimeout(() => finish(null), 1500);
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      clearTimeout(timer);
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 160;
+        canvas.height = 160;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return finish(null);
+        ctx.drawImage(img, 0, 0, 160, 160);
+        finish(canvas.toDataURL("image/png"));
+      } catch {
+        finish(null);
+      }
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      finish(null);
+    };
+    img.src = "/joma-jatra-icononly.png";
+  });
 }
 
 /**
@@ -154,8 +203,9 @@ function createPdfTextDrawer(doc: jsPDF) {
     {
       fontSize,
       bold = false,
-      color = LEDGER_DARK,
+      color = INK_BODY,
       maxWidth,
+      align = "left",
     }: PdfTextOptions,
   ) => {
     const normalized = rawText.replace(/\s+/g, " ").trim();
@@ -168,7 +218,7 @@ function createPdfTextDrawer(doc: jsPDF) {
       const fitted = fitTextToWidth(normalized, maxWidth, (s) =>
         doc.getTextWidth(s),
       );
-      doc.text(fitted, x, y);
+      doc.text(fitted, x, y, align === "right" ? { align: "right" } : undefined);
       return;
     }
 
@@ -200,10 +250,11 @@ function createPdfTextDrawer(doc: jsPDF) {
     ctx.textBaseline = "alphabetic";
     ctx.fillText(fitted, 0, baselineOffset);
 
+    const drawX = align === "right" ? x - widthPt : x;
     doc.addImage(
       canvas.toDataURL("image/png"),
       "PNG",
-      x,
+      drawX,
       y - baselineOffset,
       widthPt,
       boxHeight,
@@ -211,107 +262,437 @@ function createPdfTextDrawer(doc: jsPDF) {
   };
 }
 
+type DrawTextFn = ReturnType<typeof createPdfTextDrawer>;
+
 /**
- * Exports the Monthly Savings summary to a clean ledger PDF (.pdf).
+ * Draws a restrained, lightly weighted editorial statement header with real
+ * JomaJatra emblem and authentic metadata (zero decorative pills or dummy REF IDs).
+ */
+function drawEditorialHeader(
+  doc: jsPDF,
+  drawText: DrawTextFn,
+  opts: {
+    marginX: number;
+    pageWidth: number;
+    logoDataUrl: string | null;
+    documentTitle: string;
+    metaLine: string;
+    timestampText: string;
+  },
+) {
+  const {
+    marginX,
+    pageWidth,
+    logoDataUrl,
+    documentTitle,
+    metaLine,
+    timestampText,
+  } = opts;
+  const rightEdge = pageWidth - marginX;
+  const textStartX = logoDataUrl ? marginX + 34 : marginX;
+
+  if (logoDataUrl) {
+    doc.addImage(logoDataUrl, "PNG", marginX, 34, 26, 26);
+  }
+
+  drawText("JomaJatra", textStartX, 46, {
+    fontSize: 13.5,
+    bold: true,
+    color: INK_DARK,
+  });
+  drawText("Group Savings & Treasury Ledger", textStartX, 58, {
+    fontSize: 8,
+    color: INK_MUTED,
+  });
+
+  drawText(documentTitle, rightEdge, 44, {
+    fontSize: 10.5,
+    bold: true,
+    color: INK_DARK,
+    align: "right",
+  });
+  drawText(metaLine, rightEdge, 55.5, {
+    fontSize: 8,
+    color: INK_BODY,
+    align: "right",
+  });
+  drawText(`Generated: ${timestampText}`, rightEdge, 66.5, {
+    fontSize: 7.5,
+    color: INK_MUTED,
+    align: "right",
+  });
+
+  doc.setDrawColor(LINE_SUBTLE[0], LINE_SUBTLE[1], LINE_SUBTLE[2]);
+  doc.setLineWidth(0.6);
+  doc.line(marginX, 76, rightEdge, 76);
+}
+
+/**
+ * Draws one unified, hairline-divided 4-column summary strip instead of
+ * heavy floating rounded dashboard cards.
+ */
+function drawFourColumnSummaryStrip(
+  doc: jsPDF,
+  drawText: DrawTextFn,
+  marginX: number,
+  topY: number,
+  totalWidth: number,
+  items: Array<{ label: string; value: string; accent?: boolean }>,
+) {
+  const height = 40;
+  const colW = totalWidth / items.length;
+
+  doc.setDrawColor(LINE_SUBTLE[0], LINE_SUBTLE[1], LINE_SUBTLE[2]);
+  doc.setLineWidth(0.6);
+  doc.rect(marginX, topY, totalWidth, height);
+
+  items.forEach((item, idx) => {
+    const cellX = marginX + idx * colW;
+    if (idx > 0) {
+      doc.line(cellX, topY + 6, cellX, topY + height - 6);
+    }
+    drawText(item.label, cellX + 10, topY + 14.5, {
+      fontSize: 7,
+      color: item.accent ? INK_EMERALD : INK_MUTED,
+    });
+    drawText(item.value, cellX + 10, topY + 30.5, {
+      fontSize: 10.5,
+      bold: Boolean(item.accent),
+      color: item.accent ? INK_EMERALD : INK_DARK,
+      maxWidth: colW - 18,
+    });
+  });
+}
+
+/**
+ * Adds a subtle, low-contrast running footer across every generated PDF page.
+ */
+function drawRunningFooters(
+  doc: jsPDF,
+  drawText: DrawTextFn,
+  marginX: number,
+  pageWidth: number,
+  footerY: number,
+  timestampText: string,
+) {
+  const totalPages = doc.getNumberOfPages();
+  const rightEdge = pageWidth - marginX;
+
+  for (let page = 1; page <= totalPages; page++) {
+    doc.setPage(page);
+    doc.setDrawColor(LINE_SUBTLE[0], LINE_SUBTLE[1], LINE_SUBTLE[2]);
+    doc.setLineWidth(0.5);
+    doc.line(marginX, footerY - 12, rightEdge, footerY - 12);
+
+    drawText(
+      `JomaJatra  •  System-generated statement  •  ${timestampText}`,
+      marginX,
+      footerY,
+      { fontSize: 7.5, color: INK_MUTED },
+    );
+    drawText(`Page ${page} of ${totalPages}`, rightEdge, footerY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+  }
+}
+
+/**
+ * Exports the Member × Month flexible savings matrix to an Excel (.xlsx) file.
+ */
+export function exportMonthlyMatrixExcel(
+  matrix: IMonthlyMatrixData,
+  yearLabel = "All",
+) {
+  const meta = getExportTimeMeta();
+  const headers = [
+    "Member",
+    "Role",
+    "Status",
+    ...matrix.months.map((m) => formatMonthLabel(m.month)),
+    "All-Time Saved (BDT)",
+    "All-Time Returned (BDT)",
+    "All-Time Charges (BDT)",
+    "All-Time Net (BDT)",
+  ];
+
+  const rows = matrix.rows.map((row) => [
+    row.name,
+    row.role,
+    row.status,
+    ...matrix.months.map((m) => {
+      const cell = row.monthlyBreakdown[m.month];
+      return cell === null ? "—" : cell.amount;
+    }),
+    row.totalDeposited,
+    row.totalReturned,
+    row.totalCharges || 0,
+    row.netBalance,
+  ]);
+
+  // Append monthly totals footer row with 2-decimal rounding
+  rows.push([
+    "Monthly Collected Total",
+    "",
+    "",
+    ...matrix.months.map((m) => roundCurrency(m.collectedAmount)),
+    roundCurrency(matrix.rows.reduce((sum, r) => sum + r.totalDeposited, 0)),
+    roundCurrency(matrix.rows.reduce((sum, r) => sum + r.totalReturned, 0)),
+    roundCurrency(matrix.rows.reduce((sum, r) => sum + (r.totalCharges || 0), 0)),
+    roundCurrency(matrix.rows.reduce((sum, r) => sum + r.netBalance, 0)),
+  ]);
+
+  const worksheet = XLSX.utils.aoa_to_sheet([
+    [`JomaJatra — Monthly Savings Statement (${yearLabel})`],
+    [`Generated: ${meta.timestampText}`],
+    [],
+    headers,
+    ...rows,
+  ]);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "Monthly Savings");
+  XLSX.writeFile(
+    workbook,
+    `JomaJatra_Monthly_Sheet_${yearLabel}_${meta.fileDate}.xlsx`,
+  );
+}
+
+/**
+ * Exports the Monthly Savings summary to a clean editorial ledger PDF (.pdf).
  */
 export async function exportMonthlyMatrixPdf(
   matrix: IMonthlyMatrixData,
   yearLabel = "All",
 ) {
-  await waitForDocumentFonts();
+  const [, logoDataUrl] = await Promise.all([
+    waitForDocumentFonts(),
+    loadBrandLogoDataUrl(),
+  ]);
 
+  const meta = getExportTimeMeta();
   const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
   const drawText = createPdfTextDrawer(doc);
   const marginX = 36;
-  let y = 42;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const contentWidth = pageWidth - marginX * 2;
+  const maxContentBottom = 540;
 
-  drawText(`JomaJatra — Monthly Savings Statement (${yearLabel})`, marginX, y, {
-    fontSize: 16,
+  drawEditorialHeader(doc, drawText, {
+    marginX,
+    pageWidth,
+    logoDataUrl,
+    documentTitle: "MONTHLY STATEMENT",
+    metaLine: `Period: ${yearLabel}`,
+    timestampText: meta.timestampText,
+  });
+
+  const grandSaved = roundCurrency(
+    matrix.rows.reduce((sum, r) => sum + r.totalDeposited, 0),
+  );
+  const grandReturned = roundCurrency(
+    matrix.rows.reduce((sum, r) => sum + r.totalReturned, 0),
+  );
+  const grandCharges = roundCurrency(
+    matrix.rows.reduce((sum, r) => sum + (r.totalCharges || 0), 0),
+  );
+  const grandNet = roundCurrency(
+    matrix.rows.reduce((sum, r) => sum + r.netBalance, 0),
+  );
+
+  // Unified 4-column summary strip
+  drawFourColumnSummaryStrip(doc, drawText, marginX, 88, contentWidth, [
+    { label: "TOTAL SAVED", value: formatLedgerMoney(grandSaved) },
+    { label: "TOTAL RETURNED", value: formatLedgerMoney(grandReturned) },
+    { label: "TOTAL CHARGES", value: formatLedgerMoney(grandCharges) },
+    { label: "NET BALANCE", value: formatLedgerMoney(grandNet), accent: true },
+  ]);
+
+  let y = 148;
+  drawText("MEMBER SUMMARY", marginX, y, {
+    fontSize: 8,
     bold: true,
-    color: LEDGER_DARK,
+    color: INK_BODY,
   });
+  y += 8;
 
-  y += 16;
-  drawText(`Generated on ${new Date().toLocaleString()}`, marginX, y, {
-    fontSize: 9,
-    color: LEDGER_MUTED,
-  });
+  const drawMemberHeader = (topY: number) => {
+    doc.setFillColor(HEADER_BG[0], HEADER_BG[1], HEADER_BG[2]);
+    doc.rect(marginX, topY, contentWidth, 19, "F");
+    doc.setDrawColor(LINE_SUBTLE[0], LINE_SUBTLE[1], LINE_SUBTLE[2]);
+    doc.setLineWidth(0.5);
+    doc.line(marginX, topY, marginX + contentWidth, topY);
+    doc.line(marginX, topY + 19, marginX + contentWidth, topY + 19);
 
-  y += 24;
-  drawText("Member Summary", marginX, y, {
-    fontSize: 10,
-    bold: true,
-    color: LEDGER_DARK,
-  });
-  y += 14;
+    const textY = topY + 12.5;
+    drawText("MEMBER", marginX + 6, textY, { fontSize: 7.5, color: INK_MUTED });
+    drawText("ROLE", marginX + 185, textY, { fontSize: 7.5, color: INK_MUTED });
+    drawText("STATUS", marginX + 260, textY, { fontSize: 7.5, color: INK_MUTED });
+    drawText("SAVED", marginX + 410, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+    drawText("RETURNED", marginX + 520, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+    drawText("CHARGES", marginX + 630, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+    drawText("NET BALANCE", marginX + contentWidth - 6, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+  };
 
-  // Table header
-  doc.setFillColor(239, 245, 241);
-  doc.rect(marginX, y - 10, 770, 20, "F");
-  drawText("Member", marginX + 6, y + 3, { fontSize: 9, bold: true });
-  drawText("Role", marginX + 165, y + 3, { fontSize: 9, bold: true });
-  drawText("Status", marginX + 230, y + 3, { fontSize: 9, bold: true });
-  drawText("Saved", marginX + 315, y + 3, { fontSize: 9, bold: true });
-  drawText("Returned", marginX + 415, y + 3, { fontSize: 9, bold: true });
-  drawText("Charges", marginX + 515, y + 3, { fontSize: 9, bold: true });
-  drawText("Net Balance", marginX + 615, y + 3, { fontSize: 9, bold: true });
-  y += 22;
+  drawMemberHeader(y);
+  y += 19;
 
   for (const row of matrix.rows) {
-    if (y > 540) {
+    if (y + 20 > maxContentBottom) {
       doc.addPage();
       y = 42;
+      drawMemberHeader(y);
+      y += 19;
     }
-    drawText(row.name, marginX + 6, y, { fontSize: 9, maxWidth: 152 });
-    drawText(row.role, marginX + 165, y, { fontSize: 9 });
-    drawText(row.status, marginX + 230, y, { fontSize: 9 });
-    drawText(`BDT ${row.totalDeposited.toLocaleString()}`, marginX + 315, y, {
-      fontSize: 9,
+
+    const textY = y + 13;
+    drawText(row.name, marginX + 6, textY, {
+      fontSize: 8.5,
+      color: INK_DARK,
+      maxWidth: 170,
     });
-    drawText(`BDT ${row.totalReturned.toLocaleString()}`, marginX + 415, y, {
-      fontSize: 9,
+    drawText(row.role, marginX + 185, textY, { fontSize: 8, color: INK_BODY });
+    drawText(row.status, marginX + 260, textY, {
+      fontSize: 8,
+      color: row.status === "ACTIVE" ? INK_EMERALD : INK_MUTED,
+    });
+    drawText(formatLedgerMoney(row.totalDeposited), marginX + 410, textY, {
+      fontSize: 8.5,
+      color: INK_BODY,
+      align: "right",
+    });
+    drawText(formatLedgerMoney(row.totalReturned), marginX + 520, textY, {
+      fontSize: 8.5,
+      color: INK_BODY,
+      align: "right",
+    });
+    drawText(formatLedgerMoney(row.totalCharges || 0), marginX + 630, textY, {
+      fontSize: 8.5,
+      color: INK_BODY,
+      align: "right",
     });
     drawText(
-      `BDT ${(row.totalCharges || 0).toLocaleString()}`,
-      marginX + 515,
-      y,
-      { fontSize: 9 },
+      formatLedgerMoney(row.netBalance),
+      marginX + contentWidth - 6,
+      textY,
+      {
+        fontSize: 8.5,
+        color: INK_DARK,
+        align: "right",
+      },
     );
-    drawText(`BDT ${row.netBalance.toLocaleString()}`, marginX + 615, y, {
-      fontSize: 9,
-    });
-    doc.setDrawColor(215, 229, 221);
-    doc.line(marginX, y + 6, marginX + 770, y + 6);
-    y += 20;
+
+    doc.setDrawColor(230, 236, 233);
+    doc.setLineWidth(0.45);
+    doc.line(marginX, y + 19, marginX + contentWidth, y + 19);
+    y += 19;
   }
 
   // Monthly collection breakdown section
-  y += 18;
-  if (y > 500) {
+  y += 22;
+  if (y + 40 > maxContentBottom) {
     doc.addPage();
     y = 42;
   }
-  drawText("Month-wise Target vs Collected", marginX, y, {
-    fontSize: 10,
+  drawText("MONTH-WISE TARGET VS COLLECTED", marginX, y, {
+    fontSize: 8,
     bold: true,
+    color: INK_BODY,
   });
-  y += 16;
+  y += 8;
+
+  const drawMonthHeader = (topY: number) => {
+    doc.setFillColor(HEADER_BG[0], HEADER_BG[1], HEADER_BG[2]);
+    doc.rect(marginX, topY, contentWidth, 19, "F");
+    doc.setDrawColor(LINE_SUBTLE[0], LINE_SUBTLE[1], LINE_SUBTLE[2]);
+    doc.setLineWidth(0.5);
+    doc.line(marginX, topY, marginX + contentWidth, topY);
+    doc.line(marginX, topY + 19, marginX + contentWidth, topY + 19);
+
+    const textY = topY + 12.5;
+    drawText("MONTH", marginX + 6, textY, { fontSize: 7.5, color: INK_MUTED });
+    drawText("TARGET", marginX + 340, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+    drawText("COLLECTED", marginX + 500, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+    drawText("DEPOSITS", marginX + 630, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+    drawText("PROGRESS", marginX + contentWidth - 6, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+  };
+
+  drawMonthHeader(y);
+  y += 19;
 
   for (const m of matrix.months) {
-    if (y > 545) {
+    if (y + 19 > maxContentBottom) {
       doc.addPage();
       y = 42;
+      drawMonthHeader(y);
+      y += 19;
     }
-    drawText(
-      `${formatMonthLabel(m.month)}  |  Target: BDT ${m.targetAmount.toLocaleString()}  |  Collected: BDT ${m.collectedAmount.toLocaleString()} (${m.progressPercent}%)`,
-      marginX + 6,
-      y,
-      { fontSize: 9 },
-    );
-    y += 16;
+    const textY = y + 13;
+    drawText(formatMonthLabel(m.month), marginX + 6, textY, {
+      fontSize: 8.5,
+      color: INK_DARK,
+    });
+    drawText(formatLedgerMoney(m.targetAmount), marginX + 340, textY, {
+      fontSize: 8.5,
+      color: INK_BODY,
+      align: "right",
+    });
+    drawText(formatLedgerMoney(m.collectedAmount), marginX + 500, textY, {
+      fontSize: 8.5,
+      color: INK_BODY,
+      align: "right",
+    });
+    drawText(String(m.depositCount), marginX + 630, textY, {
+      fontSize: 8.5,
+      color: INK_BODY,
+      align: "right",
+    });
+    drawText(`${m.progressPercent}%`, marginX + contentWidth - 6, textY, {
+      fontSize: 8.5,
+      color: m.progressPercent >= 100 ? INK_EMERALD : INK_BODY,
+      align: "right",
+    });
+
+    doc.setDrawColor(230, 236, 233);
+    doc.setLineWidth(0.45);
+    doc.line(marginX, y + 19, marginX + contentWidth, y + 19);
+    y += 19;
   }
 
-  doc.save(`JomaJatra_Monthly_Statement_${yearLabel}.pdf`);
+  drawRunningFooters(doc, drawText, marginX, pageWidth, 566, meta.timestampText);
+  doc.save(`JomaJatra_Monthly_Statement_${yearLabel}_${meta.fileDate}.pdf`);
 }
 
 /**
@@ -321,6 +702,7 @@ export function exportMemberAuditExcel(
   member: IMember,
   entries: IMemberAuditTrailEntry[],
 ) {
+  const meta = getExportTimeMeta();
   const headers = [
     "Date",
     "Category",
@@ -359,6 +741,7 @@ export function exportMemberAuditExcel(
 
   const ws = XLSX.utils.aoa_to_sheet([
     [`JomaJatra Member Statement — ${member.name} (${member.email})`],
+    [`Generated: ${meta.timestampText}`],
     [
       `Total Deposited: ${formatTaka(member.financialSummary.totalDeposited)}`,
       `Total Returned: ${formatTaka(member.financialSummary.totalReturned)}`,
@@ -372,77 +755,210 @@ export function exportMemberAuditExcel(
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Audit Trail");
   const safeName = member.name.replace(/\s+/g, "_");
-  XLSX.writeFile(wb, `JomaJatra_${safeName}_Statement.xlsx`);
+  XLSX.writeFile(
+    wb,
+    `JomaJatra_${safeName}_Statement_${meta.fileDate}.xlsx`,
+  );
 }
 
 /**
- * Exports a single member's complete Audit Trail to PDF (.pdf).
+ * Exports a single member's complete Audit Trail to a restrained, human-designed
+ * editorial bank statement PDF (.pdf) with real metadata and running footer.
  */
 export async function exportMemberAuditPdf(
   member: IMember,
   entries: IMemberAuditTrailEntry[],
 ) {
-  await waitForDocumentFonts();
+  const [, logoDataUrl] = await Promise.all([
+    waitForDocumentFonts(),
+    loadBrandLogoDataUrl(),
+  ]);
 
+  const meta = getExportTimeMeta();
   const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
   const drawText = createPdfTextDrawer(doc);
   const marginX = 36;
-  let y = 42;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const contentWidth = pageWidth - marginX * 2;
+  const rightEdge = pageWidth - marginX;
+  const maxContentBottom = 775;
 
-  drawText("JomaJatra — Member Statement", marginX, y, {
-    fontSize: 15,
-    bold: true,
-    color: LEDGER_DARK,
+  drawEditorialHeader(doc, drawText, {
+    marginX,
+    pageWidth,
+    logoDataUrl,
+    documentTitle: "MEMBER STATEMENT",
+    metaLine: `Member ID: ${member.id ? member.id.slice(-8).toUpperCase() : "—"}`,
+    timestampText: meta.timestampText,
   });
 
-  y += 18;
+  // Two-column restrained metadata block (lightweight normal text, zero pills)
+  let y = 92;
+  drawText("ACCOUNT HOLDER", marginX, y, { fontSize: 7, color: INK_MUTED });
+  drawText("STATEMENT DETAILS", rightEdge, y, {
+    fontSize: 7,
+    color: INK_MUTED,
+    align: "right",
+  });
+
+  y += 12.5;
+  drawText(`${member.name}  —  ${member.role}`, marginX, y, {
+    fontSize: 9.5,
+    color: INK_DARK,
+    maxWidth: 320,
+  });
+  drawText("Currency: BDT (Tk)", rightEdge, y, {
+    fontSize: 8,
+    color: INK_BODY,
+    align: "right",
+  });
+
+  y += 11.5;
   drawText(
-    `Member: ${member.name} (${member.email}) | Role: ${member.role}`,
+    `${member.email}${member.phone ? `  •  ${member.phone}` : ""}`,
     marginX,
     y,
-    { fontSize: 10, color: LEDGER_DARK, maxWidth: 523 },
+    { fontSize: 8, color: INK_MUTED, maxWidth: 320 },
   );
+  drawText(`Status: ${member.status}`, rightEdge, y, {
+    fontSize: 8,
+    color: INK_BODY,
+    align: "right",
+  });
 
-  y += 15;
-  drawText(
-    `Saved: BDT ${member.financialSummary.totalDeposited.toLocaleString()}  |  Returned: BDT ${member.financialSummary.totalReturned.toLocaleString()}  |  Charges: BDT ${(member.financialSummary.totalCharges || 0).toLocaleString()}  |  Net: BDT ${member.financialSummary.netBalance.toLocaleString()}`,
-    marginX,
-    y,
-    { fontSize: 10, color: LEDGER_DARK, maxWidth: 523 },
-  );
+  y += 11.5;
+  drawText(`Joined: ${formatDate(member.joinedAt)}`, marginX, y, {
+    fontSize: 8,
+    color: INK_MUTED,
+  });
+  drawText(`Entries Shown: ${entries.length}`, rightEdge, y, {
+    fontSize: 8,
+    color: INK_BODY,
+    align: "right",
+  });
 
-  y += 24;
-  doc.setFillColor(239, 245, 241);
-  doc.rect(marginX, y - 10, 523, 20, "F");
-  drawText("Date", marginX + 4, y + 3, { fontSize: 8.5, bold: true });
-  drawText("Type", marginX + 82, y + 3, { fontSize: 8.5, bold: true });
-  drawText("Summary", marginX + 150, y + 3, { fontSize: 8.5, bold: true });
-  drawText("Amount", marginX + 380, y + 3, { fontSize: 8.5, bold: true });
-  drawText("Status", marginX + 460, y + 3, { fontSize: 8.5, bold: true });
-  y += 22;
+  // Unified hairline-divided 4-column financial summary strip
+  y += 14;
+  drawFourColumnSummaryStrip(doc, drawText, marginX, y, contentWidth, [
+    {
+      label: "TOTAL SAVED",
+      value: formatLedgerMoney(member.financialSummary.totalDeposited),
+    },
+    {
+      label: "RETURNED",
+      value: formatLedgerMoney(member.financialSummary.totalReturned),
+    },
+    {
+      label: "CHARGES",
+      value: formatLedgerMoney(member.financialSummary.totalCharges || 0),
+    },
+    {
+      label: "NET BALANCE",
+      value: formatLedgerMoney(member.financialSummary.netBalance),
+      accent: true,
+    },
+  ]);
+
+  // Transaction History Table
+  y += 58;
+  drawText("TRANSACTION HISTORY", marginX, y, {
+    fontSize: 8,
+    bold: true,
+    color: INK_BODY,
+  });
+  y += 8;
+
+  const drawAuditHeader = (topY: number) => {
+    doc.setFillColor(HEADER_BG[0], HEADER_BG[1], HEADER_BG[2]);
+    doc.rect(marginX, topY, contentWidth, 19, "F");
+    doc.setDrawColor(LINE_SUBTLE[0], LINE_SUBTLE[1], LINE_SUBTLE[2]);
+    doc.setLineWidth(0.5);
+    doc.line(marginX, topY, rightEdge, topY);
+    doc.line(marginX, topY + 19, rightEdge, topY + 19);
+
+    const textY = topY + 12.5;
+    drawText("DATE", marginX + 4, textY, { fontSize: 7.5, color: INK_MUTED });
+    drawText("TYPE", marginX + 76, textY, { fontSize: 7.5, color: INK_MUTED });
+    drawText("SUMMARY", marginX + 142, textY, { fontSize: 7.5, color: INK_MUTED });
+    drawText("AMOUNT", marginX + 432, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+    drawText("STATUS", rightEdge - 4, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+  };
+
+  drawAuditHeader(y);
+  y += 19;
 
   for (const e of entries) {
-    if (y > 780) {
+    if (y + 19 > maxContentBottom) {
       doc.addPage();
       y = 42;
+      drawAuditHeader(y);
+      y += 19;
     }
+
     const amtText =
       e.amount === null
         ? "—"
         : e.direction === "NEUTRAL"
-          ? `BDT ${e.amount.toLocaleString()}`
-          : `${e.direction === "DEBIT" ? "-" : "+"}BDT ${e.amount.toLocaleString()}`;
+          ? formatLedgerMoney(e.amount)
+          : `${e.direction === "DEBIT" ? "-" : "+"}${formatLedgerMoney(e.amount)}`;
 
-    drawText(formatDate(e.date), marginX + 4, y, { fontSize: 8.5 });
-    drawText(e.eventCategory, marginX + 82, y, { fontSize: 8.5 });
-    drawText(e.summary, marginX + 150, y, { fontSize: 8.5, maxWidth: 220 });
-    drawText(amtText, marginX + 380, y, { fontSize: 8.5 });
-    drawText(e.status || "—", marginX + 460, y, { fontSize: 8.5 });
-    doc.setDrawColor(220, 232, 225);
-    doc.line(marginX, y + 5, marginX + 523, y + 5);
-    y += 18;
+    const amtColor =
+      e.amount === null
+        ? INK_MUTED
+        : e.direction === "CREDIT"
+          ? INK_EMERALD
+          : e.direction === "DEBIT"
+            ? INK_DEBIT
+            : INK_BODY;
+
+    const statusText = e.status || "—";
+    const statusColor =
+      statusText === "APPROVED" || statusText === "SETTLED"
+        ? INK_EMERALD
+        : statusText === "REJECTED"
+          ? INK_REJECTED
+          : INK_MUTED;
+
+    const textY = y + 13;
+    drawText(formatDate(e.date), marginX + 4, textY, {
+      fontSize: 8,
+      color: INK_BODY,
+    });
+    drawText(e.eventCategory, marginX + 76, textY, {
+      fontSize: 8,
+      color: INK_BODY,
+    });
+    drawText(e.summary, marginX + 142, textY, {
+      fontSize: 8.5,
+      color: INK_DARK,
+      maxWidth: 215,
+    });
+    drawText(amtText, marginX + 432, textY, {
+      fontSize: 8.5,
+      color: amtColor,
+      align: "right",
+    });
+    drawText(statusText, rightEdge - 4, textY, {
+      fontSize: 7.5,
+      color: statusColor,
+      align: "right",
+    });
+
+    doc.setDrawColor(230, 236, 233);
+    doc.setLineWidth(0.45);
+    doc.line(marginX, y + 19, rightEdge, y + 19);
+    y += 19;
   }
 
+  drawRunningFooters(doc, drawText, marginX, pageWidth, 812, meta.timestampText);
   const safeName = member.name.replace(/\s+/g, "_");
-  doc.save(`JomaJatra_${safeName}_Statement.pdf`);
+  doc.save(`JomaJatra_${safeName}_Statement_${meta.fileDate}.pdf`);
 }

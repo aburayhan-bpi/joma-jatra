@@ -1,4 +1,5 @@
 import { IMeta } from "@/types/global";
+import { Types } from "mongoose";
 
 export interface PaginationQuery {
   page: number;
@@ -73,4 +74,42 @@ export function buildSearchFilter(
   return {
     $or: fields.map((field) => ({ [field]: safePattern })),
   };
+}
+
+/**
+ * Builds a member search filter matching name, email, phone, or hex Member ID
+ * (full 24-char ObjectId or 4+ char trailing hex suffix shown on PDF statements).
+ */
+export function buildMemberSearchFilter(
+  search?: string,
+): Record<string, unknown> {
+  const trimmed = (search || "").trim();
+  if (!trimmed) {
+    return {};
+  }
+
+  // Allow copying formatted labels like "Member ID: BA0BA886", "ID: BA0BA886", or "#BA0BA886"
+  const normalizedId = trimmed.replace(/^(?:member\s*id:\s*|id:\s*|#)/i, "").trim();
+  const baseFilter = buildSearchFilter(trimmed, ["name", "email", "phone"]);
+  const orClauses = Array.isArray(baseFilter.$or)
+    ? [...(baseFilter.$or as Record<string, unknown>[])]
+    : [];
+
+  if (/^[0-9a-fA-F]{4,24}$/.test(normalizedId)) {
+    const idClause =
+      normalizedId.length === 24 && Types.ObjectId.isValid(normalizedId)
+        ? { _id: new Types.ObjectId(normalizedId) }
+        : {
+            $expr: {
+              $regexMatch: {
+                input: { $toString: "$_id" },
+                regex: `${escapeRegex(normalizedId)}$`,
+                options: "i",
+              },
+            },
+          };
+    orClauses.push(idClause);
+  }
+
+  return orClauses.length > 0 ? { $or: orClauses } : {};
 }

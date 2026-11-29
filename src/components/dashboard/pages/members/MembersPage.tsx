@@ -132,7 +132,7 @@ export default function MembersPage() {
 
         <div className="flex flex-wrap items-center gap-2.5 flex-1 justify-end min-w-60">
           <SearchBar
-            placeholder="Search name, email, or phone..."
+            placeholder="Search name, email, phone, or ID..."
             className="flex-1 max-w-xs"
           />
           <AppSelect
@@ -204,12 +204,15 @@ export default function MembersPage() {
                               className="text-[11px] text-muted-foreground truncate"
                               title={
                                 member.phone
-                                  ? `${member.email} • ${member.phone}`
-                                  : member.email
+                                  ? `${member.email} • ${member.phone} • ID: ${member.id.slice(-8).toUpperCase()}`
+                                  : `${member.email} • ID: ${member.id.slice(-8).toUpperCase()}`
                               }
                             >
                               {member.email}
-                              {member.phone ? ` • ${member.phone}` : ""}
+                              {member.phone ? ` • ${member.phone}` : ""} • ID:{" "}
+                              <span className="font-mono">
+                                {member.id.slice(-8).toUpperCase()}
+                              </span>
                             </p>
                           </div>
                         </div>

@@ -31,8 +31,8 @@ import {
   toObjectId,
 } from "../../shared/normalize";
 import {
+  buildMemberSearchFilter,
   buildPaginationMeta,
-  buildSearchFilter,
   PaginationQuery,
 } from "../../shared/pagination";
 import { ActivityLogModel } from "../activity-logs/activity-log.model";
@@ -65,7 +65,7 @@ export async function listMembers({
   await connectDB();
 
   const filter: Record<string, unknown> = {
-    ...buildSearchFilter(pagination.search, ["name", "email", "phone"]),
+    ...buildMemberSearchFilter(pagination.search),
   };
 
   if (onlyDeleted) {
