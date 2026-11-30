@@ -16,6 +16,7 @@ import { selectCurrentUser } from "@/redux/features/user/authSlice";
 import { useAppSelector } from "@/redux/hooks";
 import { ReturnType } from "@/types/backend";
 import { IDepositReturn } from "@/types/global";
+import { resolveReturnCreationPolicy } from "@/utils/custodyPolicy";
 import {
   formatTaka,
   getApiErrorMessage,
@@ -92,17 +93,39 @@ function ReturnForm({
 
   const isEditingApproved = isEditing && editingReturn?.status === "APPROVED";
   const targetMemberId = isManager ? memberId || user?.id || "" : user?.id || "";
-  const isDirectPayout =
-    !isEditing &&
-    (user?.role === "ADMIN" ||
-      (user?.role === "CASHIER" &&
-        Boolean(targetMemberId) &&
-        targetMemberId !== user?.id));
-  // Self return requests cannot be DONATED_WAIVER; coerce safely if Cashier switches back to self
+  const isSelfEntry = !targetMemberId || targetMemberId === user?.id;
+  const hasActiveCashier = Boolean(
+    meRes?.data?.hasActiveCashier ?? user?.hasActiveCashier,
+  );
+
+  const creationPolicy = user
+    ? resolveReturnCreationPolicy({
+        actorRole: user.role,
+        isSelfEntry,
+        hasActiveCashier,
+        requestedReturnType: returnType,
+      })
+    : null;
+  const canCreateWaiver = !isEditing && Boolean(creationPolicy?.canChooseWaiver);
+
+  // Self-requests or non-waiver member requests cannot be DONATED_WAIVER
   const effectiveReturnType: ReturnType =
-    !isEditing && !isDirectPayout && returnType === "DONATED_WAIVER"
+    !isEditing && !canCreateWaiver && returnType === "DONATED_WAIVER"
       ? "PARTIAL"
       : returnType;
+  // Immediate payout occurs only when backend Custody Policy auto-approves this creation
+  const isDirectPayout =
+    !isEditing &&
+    Boolean(
+      user
+        ? resolveReturnCreationPolicy({
+            actorRole: user.role,
+            isSelfEntry,
+            hasActiveCashier,
+            requestedReturnType: effectiveReturnType,
+          }).canAutoApprove
+        : false,
+    );
   const requiresPayoutAccount =
     isDirectPayout && effectiveReturnType !== "DONATED_WAIVER";
   const showPayoutMetadataFields =
@@ -182,7 +205,7 @@ function ReturnForm({
           amount: numericAmount,
           payoutFee: requiresPayoutAccount ? numericFee : 0,
           returnType: effectiveReturnType,
-          returnDate,
+          returnDate: isDirectPayout ? returnDate : undefined,
           paymentAccountId: requiresPayoutAccount ? activeAccountId : undefined,
           paymentMethod: requiresPayoutAccount
             ? selectedAccount?.method
@@ -202,7 +225,9 @@ function ReturnForm({
             ? "Balance donation/waiver recorded"
             : isDirectPayout
               ? "Return processed & approved"
-              : "Return request submitted for approval",
+              : user?.role === "ADMIN" && hasActiveCashier
+                ? "Return request queued for Cashier payout"
+                : "Return request submitted for approval",
         );
       }
       onClose();
@@ -274,6 +299,15 @@ function ReturnForm({
             : "Your own return is submitted for Admin approval; you cannot approve your own payout."}
         </p>
       )}
+      {!isEditing &&
+        user?.role === "ADMIN" &&
+        hasActiveCashier &&
+        effectiveReturnType !== "DONATED_WAIVER" && (
+          <p className="-mt-2 text-[11px] text-muted-foreground">
+            Because an active Cashier holds group funds, cash/wallet returns are
+            submitted as Pending and approved once the Cashier disburses the payout.
+          </p>
+        )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div className="space-y-1.5">
@@ -307,7 +341,7 @@ function ReturnForm({
             onChange={(val) => setReturnType(val as ReturnType)}
             disabled={isEditing}
             options={
-              isDirectPayout
+              canCreateWaiver
                 ? [
                     { value: "PARTIAL", label: "Partial Return" },
                     { value: "FULL_SETTLEMENT", label: "Full Settlement" },

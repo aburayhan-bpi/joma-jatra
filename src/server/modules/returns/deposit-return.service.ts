@@ -1,9 +1,4 @@
-import {
-  EntrySource,
-  PaymentMethodType,
-  ReturnType,
-  TransactionStatus,
-} from "@/types/backend";
+import { PaymentMethodType, ReturnType } from "@/types/backend";
 import {
   badRequest,
   conflict,
@@ -19,6 +14,11 @@ import {
   validateReturnPayoutFee,
 } from "../../shared/accounting.service";
 import { notifyManagersOfPendingRequest } from "../../shared/approval-notification";
+import { hasActiveCashierInGroup } from "../../shared/custody-policy";
+import {
+  evaluateReturnReviewPermission,
+  resolveReturnCreationPolicy,
+} from "@/utils/custodyPolicy";
 import { safeSendEmail } from "../../shared/email";
 import { buildReturnReceiptEmail } from "../../shared/email-templates";
 import {
@@ -216,42 +216,36 @@ export async function createReturn(
   }
 
   const isSelfEntry = targetMember._id.toString() === actor.id;
-  // Cashiers requesting a return for themselves follow regular member rules (pending, no custom date/waiver)
-  const canAutoProcess =
-    actor.role === "ADMIN" || (actor.role === "CASHIER" && !isSelfEntry);
+  const hasActiveCashier =
+    actor.role === "ADMIN" ? await hasActiveCashierInGroup() : false;
+  const policy = resolveReturnCreationPolicy({
+    actorRole: actor.role,
+    isSelfEntry,
+    hasActiveCashier,
+    requestedReturnType: input.returnType,
+  });
 
-  let status: TransactionStatus = "PENDING";
-  let entrySource: EntrySource = "MEMBER_REQUEST";
-  let reviewedBy = null;
-  let reviewedAt = null;
-
-  if (actor.role === "ADMIN") {
-    status = "APPROVED";
-    entrySource = "ADMIN_MANUAL";
-    reviewedBy = toObjectId(actor.id, "actorId");
-    reviewedAt = new Date();
-  } else if (actor.role === "CASHIER" && !isSelfEntry) {
-    status = "APPROVED";
-    entrySource = "CASHIER_MANUAL";
-    reviewedBy = toObjectId(actor.id, "actorId");
-    reviewedAt = new Date();
-  }
+  const { status, entrySource, canAutoApprove, canCustomDate, canChooseWaiver } =
+    policy;
+  const reviewedBy = canAutoApprove ? toObjectId(actor.id, "actorId") : null;
+  const reviewedAt = canAutoApprove ? new Date() : null;
 
   const amount = roundMoney(input.amount);
   const returnType: ReturnType =
-    canAutoProcess && input.returnType
+    input.returnType &&
+    (input.returnType !== "DONATED_WAIVER" || canChooseWaiver)
       ? input.returnType
       : amount === memberBalance.netBalance
         ? "FULL_SETTLEMENT"
         : "PARTIAL";
 
-  // Self-requests remain fee-free until reviewed/disbursed; managers can log payout fee on direct payout
+  // Pending return requests remain fee-free until Cashier reviews/disburses; direct payouts can log fee immediately
   const requestedFee = roundMoney(input.payoutFee || 0);
   if (returnType === "DONATED_WAIVER" && requestedFee > 0) {
     throw badRequest("Donated/waived records cannot have a payout fee.");
   }
   const payoutFee =
-    canAutoProcess && returnType !== "DONATED_WAIVER" ? requestedFee : 0;
+    canAutoApprove && returnType !== "DONATED_WAIVER" ? requestedFee : 0;
   const feeError = validateReturnPayoutFee(amount, payoutFee, returnType);
   if (feeError) {
     throw badRequest(feeError);
@@ -319,7 +313,7 @@ export async function createReturn(
     memberId: targetMember._id,
     amount,
     payoutFee,
-    returnDate: canAutoProcess
+    returnDate: canCustomDate
       ? resolveTransactionDate(input.returnDate)
       : new Date(),
     paymentMethod: resolvedMethod,
@@ -349,7 +343,9 @@ export async function createReturn(
     summary:
       status === "APPROVED"
         ? `${actor.name} processed ৳${record.amount} (${returnType}${payoutFee > 0 ? ` · Net ৳${netSent}, Fee ৳${payoutFee}` : ""}) for ${targetMember.name}`
-        : `${actor.name} requested a return of ৳${record.amount}`,
+        : isSelfEntry
+          ? `${actor.name} requested a return of ৳${record.amount}`
+          : `${actor.name} submitted a ৳${record.amount} return request for ${targetMember.name} awaiting Cashier payout`,
     amount: record.amount,
     proofImage: record.proofImage || null,
     performedBy: actor.id,
@@ -621,9 +617,21 @@ export async function reviewReturn(
     throw badRequest(`This return request has already been ${record.status}`);
   }
 
-  if (actor.role === "CASHIER" && record.memberId.toString() === actor.id) {
+  const [targetMember, hasActiveCashier] = await Promise.all([
+    UserModel.findById(record.memberId).select("role").lean(),
+    actor.role === "ADMIN" ? hasActiveCashierInGroup() : Promise.resolve(false),
+  ]);
+  const reviewCheck = evaluateReturnReviewPermission({
+    actorRole: actor.role,
+    actorId: actor.id,
+    targetMemberId: record.memberId.toString(),
+    targetMemberRole: targetMember?.role,
+    returnType: record.returnType,
+    hasActiveCashier,
+  });
+  if (!reviewCheck.allowed) {
     throw forbidden(
-      "Cashiers cannot approve or reject their own return requests. Please ask an Admin.",
+      reviewCheck.reason || "You are not permitted to review this return request.",
     );
   }
 

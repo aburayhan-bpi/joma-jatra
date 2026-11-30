@@ -4,6 +4,7 @@ import { Pagination } from "@/components/dashboard/pagination";
 import { SearchBar } from "@/components/dashboard/search-bar";
 import AppSelect from "@/components/shared/AppSelect";
 import ConfirmModal from "@/components/shared/ConfirmModal";
+import EmptyState from "@/components/shared/EmptyState";
 import InlineLoader from "@/components/shared/InlineLoader";
 import PageHeader from "@/components/shared/PageHeader";
 import ProofPreviewModal, {
@@ -24,6 +25,7 @@ import {
   TransactionStatus,
 } from "@/types/backend";
 import { IDepositReturn } from "@/types/global";
+import { evaluateReturnReviewPermission } from "@/utils/custodyPolicy";
 import { formatDate } from "@/utils/formatDate";
 import {
   formatTaka,
@@ -34,9 +36,11 @@ import useSetParamsForPagination from "@/utils/setParamsForPagination";
 import {
   CheckSquare,
   Eye,
+  HandCoins,
   Pencil,
   Plus,
   RotateCcw,
+  SearchX,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -54,6 +58,7 @@ import ReviewReturnModal from "./ReviewReturnModal";
 export default function ReturnsPage() {
   const user = useAppSelector(selectCurrentUser);
   const isAdmin = user?.role === "ADMIN";
+  const hasActiveCashier = Boolean(user?.hasActiveCashier);
 
   const searchParams = useSearchParams();
   const setParams = useSetParamsForPagination();
@@ -217,11 +222,46 @@ export default function ReturnsPage() {
       {isLoading ? (
         <InlineLoader text="Loading returns..." />
       ) : returns.length === 0 ? (
-        <div className="bg-card border border-border rounded-md p-8 text-center text-sm text-muted-foreground">
-          {onlyDeleted
-            ? "No deleted returns in trash."
-            : "No returns match your filters."}
-        </div>
+        onlyDeleted ? (
+          <EmptyState
+            tone="trash"
+            icon={<Trash2 className="w-5 h-5" />}
+            title="Trash is empty"
+            description="No deleted return or settlement records found. Soft-deleted entries appear here for Admin recovery."
+          />
+        ) : search || status || returnType ? (
+          <EmptyState
+            tone="search"
+            icon={<SearchX className="w-5 h-5" />}
+            title="No returns match your filters"
+            description="No return or settlement records matched your current search or filter criteria."
+            action={{
+              label: "Clear All Filters",
+              onClick: () =>
+                setParams({
+                  status: null,
+                  returnType: null,
+                  search: null,
+                  page: 1,
+                }),
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={<HandCoins className="w-5 h-5" />}
+            title="No returns recorded yet"
+            description="Partial payouts, member return requests, and account settlements will appear here."
+            action={{
+              label: isAdmin || user?.role === "CASHIER" ? "Record Return" : "Request Return",
+              variant: "primary",
+              icon: <Plus className="w-3.5 h-3.5" />,
+              onClick: () => {
+                setEditingReturn(null);
+                setFormOpen(true);
+              },
+            }}
+          />
+        )
       ) : (
         <div className="bg-card border border-border rounded-md overflow-hidden">
           <div className="overflow-x-auto">
@@ -242,10 +282,20 @@ export default function ReturnsPage() {
                   const retMemberId = ret.memberId?._id || ret.memberId?.id;
                   const isOwn = retMemberId === user?.id;
 
+                  const reviewPermission = user
+                    ? evaluateReturnReviewPermission({
+                        actorRole: user.role,
+                        actorId: user.id,
+                        targetMemberId: retMemberId || "",
+                        targetMemberRole: ret.memberId?.role,
+                        returnType: ret.returnType,
+                        hasActiveCashier,
+                      })
+                    : { allowed: false };
                   const canReview =
                     !onlyDeleted &&
                     ret.status === "PENDING" &&
-                    (isAdmin || (user?.role === "CASHIER" && !isOwn));
+                    reviewPermission.allowed;
                   const canEdit =
                     !onlyDeleted &&
                     ((ret.status === "PENDING" && (isAdmin || isOwn)) ||
@@ -372,6 +422,15 @@ export default function ReturnsPage() {
                           ret.status === "PENDING" && (
                             <p className="text-[10px] text-gold-dark mt-0.5">
                               Awaiting Admin
+                            </p>
+                          )}
+                        {isAdmin &&
+                          ret.status === "PENDING" &&
+                          hasActiveCashier &&
+                          ret.returnType !== "DONATED_WAIVER" &&
+                          ret.memberId?.role !== "CASHIER" && (
+                            <p className="text-[10px] text-gold-dark mt-0.5">
+                              Awaiting Cashier
                             </p>
                           )}
                       </td>

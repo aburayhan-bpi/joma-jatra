@@ -11,6 +11,7 @@ import {
   Mail,
   Scale,
   ShieldCheck,
+  UserCheck,
 } from "lucide-react";
 import Link from "next/link";
 
@@ -20,7 +21,8 @@ const SECTION_LINKS = [
   { id: "transfer-fee", label: "৩. ট্রান্সফার ফি" },
   { id: "payout-fee", label: "৪. পেআউট ফি" },
   { id: "safety-rules", label: "৫. সুরক্ষা নিয়ম" },
-  { id: "transparency", label: "৬. অডিট ও ইমেইল" },
+  { id: "approval-rules", label: "৬. ডিপোজিট ও রিটার্ন অ্যাপ্রুভাল" },
+  { id: "transparency", label: "৭. অডিট ও ইমেইল" },
 ];
 
 /**
@@ -432,7 +434,217 @@ export default function PoliciesPage() {
         </div>
       </section>
 
-      {/* Section 6: Audit Trail & Emails */}
+      {/* Section 6: Deposit & Return Approval / Cashier Custody Rules */}
+      <section
+        id="approval-rules"
+        className="bg-card border border-border rounded-md p-5 space-y-4 scroll-mt-4"
+      >
+        <div className="flex items-start gap-2.5">
+          <div className="w-8 h-8 rounded border bg-[#fcf4e6] text-[#a15c07] border-[#ecd5ad] flex items-center justify-center shrink-0">
+            <UserCheck className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-foreground">
+              ৬. ডিপোজিট ও রিটার্ন অ্যাপ্রুভাল নিয়ম (Maker-Checker ও Cashier Custody)
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              টাকা যার হাতে থাকে সেই পেমেন্ট যাচাই/প্রেরণ করে অ্যাপ্রুভ করবেন — এবং
+              কেউই নিজের টাকা নিজে অ্যাপ্রুভ করতে পারবেন না।
+            </p>
+          </div>
+        </div>
+
+        {/* Core Principle Banner */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+          <div className="p-3.5 rounded border border-emerald-200/80 bg-emerald-50/45 space-y-1.5">
+            <p className="font-semibold text-emerald-900">
+              মূল নীতি ১: টাকা ছাড়ার আগে Return Approved নয়
+            </p>
+            <p className="text-emerald-950/85 leading-relaxed">
+              গ্রুপে সক্রিয় <strong>Cashier</strong> থাকলে, মেম্বার বা{" "}
+              <strong>Admin</strong> যেই ক্যাশ/ওয়ালেট রিটার্ন রিকোয়েস্ট দিন না
+              কেন — তা <strong>Pending</strong> থাকে। Cashier নিজের সুবিধামতো
+              সময়ে আসল টাকা পাঠিয়ে অ্যাকাউন্ট ও TrxID বসিয়ে{" "}
+              <strong>Approve &amp; Pay</strong> করলে ঠিক তখনই ব্যালেন্স কমে ও
+              ইমেইল রিসিট যায়।
+            </p>
+          </div>
+
+          <div className="p-3.5 rounded border border-amber-200/80 bg-amber-50/45 space-y-1.5">
+            <p className="font-semibold text-amber-900">
+              মূল নীতি ২: কেউ নিজের এন্ট্রি নিজে Approve করবে না
+            </p>
+            <p className="text-amber-950/85 leading-relaxed">
+              সক্রিয় Cashier থাকা অবস্থায় <strong>Admin</strong> নিজের জমা বা
+              রিটার্ন নিজে অ্যাপ্রুভ করতে পারেন না (Cashier করেন)। ঠিক তেমনি{" "}
+              <strong>Cashier</strong> নিজের জমা বা রিটার্ন নিজে অ্যাপ্রুভ
+              করতে পারেন না — সেগুলো <strong>Admin</strong> যাচাই করে অ্যাপ্রুভ
+              করেন।
+            </p>
+          </div>
+        </div>
+
+        {/* Role-by-Role Quick Reference Table */}
+        <div className="border border-border rounded-md overflow-hidden">
+          <div className="bg-muted/60 px-4 py-2.5 border-b border-border flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-foreground">
+              এক নজরে কে কোন রিকোয়েস্ট এন্ট্রি ও Approve করবেন (Active Cashier থাকলে)
+            </span>
+            <span className="text-muted-foreground">
+              Emergency: Active Cashier না থাকলে Admin সব প্রসেস করতে পারবেন
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-muted/30 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground border-b border-border">
+                <tr>
+                  <th className="px-4 py-2.5">কে জমা/রিটার্ন দিচ্ছেন?</th>
+                  <th className="px-4 py-2.5">ডিপোজিট (Deposit)</th>
+                  <th className="px-4 py-2.5">ক্যাশ/ওয়ালেট রিটার্ন (Return)</th>
+                  <th className="px-4 py-2.5">চূড়ান্ত Approve কে করবেন?</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                <tr>
+                  <td className="px-4 py-2.5 font-medium text-foreground">
+                    Member (নিজের জন্য)
+                  </td>
+                  <td className="px-4 py-2.5 text-muted-foreground">
+                    <span className="font-medium text-gold-dark">Pending</span>
+                  </td>
+                  <td className="px-4 py-2.5 text-muted-foreground">
+                    <span className="font-medium text-gold-dark">Pending</span>
+                  </td>
+                  <td className="px-4 py-2.5 text-foreground">
+                    Deposit: Admin/Cashier • Return:{" "}
+                    <strong className="text-primary">Cashier</strong>
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-2.5 font-medium text-foreground">
+                    Admin (অন্য মেম্বারের জন্য)
+                  </td>
+                  <td className="px-4 py-2.5 text-emerald-700 font-medium">
+                    সাথে সাথে Approved
+                  </td>
+                  <td className="px-4 py-2.5 text-gold-dark font-medium">
+                    Pending (টাকা Cashier দেবেন)
+                  </td>
+                  <td className="px-4 py-2.5 text-foreground">
+                    Return:{" "}
+                    <strong className="text-primary">Cashier</strong> টাকা পাঠিয়ে
+                    Approve করবেন
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-2.5 font-medium text-foreground">
+                    Admin (নিজের জন্য — Self)
+                  </td>
+                  <td className="px-4 py-2.5 text-gold-dark font-medium">
+                    Pending (Awaiting Cashier)
+                  </td>
+                  <td className="px-4 py-2.5 text-gold-dark font-medium">
+                    Pending (Awaiting Cashier)
+                  </td>
+                  <td className="px-4 py-2.5 text-foreground">
+                    <strong className="text-primary">Cashier</strong> যাচাই/পেমেন্ট
+                    করে Approve করবেন
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-2.5 font-medium text-foreground">
+                    Cashier (অন্য মেম্বারের জন্য)
+                  </td>
+                  <td className="px-4 py-2.5 text-emerald-700 font-medium">
+                    সাথে সাথে Approved
+                  </td>
+                  <td className="px-4 py-2.5 text-emerald-700 font-medium">
+                    সাথে সাথে Approved
+                  </td>
+                  <td className="px-4 py-2.5 text-muted-foreground">
+                    ক্যাশিয়ার নিজেই টাকা নিয়ে/পাঠিয়ে রেকর্ড করেছেন
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-4 py-2.5 font-medium text-foreground">
+                    Cashier (নিজের জন্য — Self)
+                  </td>
+                  <td className="px-4 py-2.5 text-gold-dark font-medium">
+                    Pending (Awaiting Admin)
+                  </td>
+                  <td className="px-4 py-2.5 text-gold-dark font-medium">
+                    Pending (Awaiting Admin)
+                  </td>
+                  <td className="px-4 py-2.5 text-foreground">
+                    <strong className="text-[#285a84]">Admin</strong> যাচাই করে
+                    Approve করবেন (ডেডলক-মুক্ত)
+                  </td>
+                </tr>
+                <tr className="bg-muted/20">
+                  <td className="px-4 py-2.5 font-medium text-foreground">
+                    Donated / Waived Reserve
+                  </td>
+                  <td className="px-4 py-2.5 text-muted-foreground">—</td>
+                  <td className="px-4 py-2.5 text-emerald-700 font-medium">
+                    সাথে সাথে Approved (Admin/Cashier)
+                  </td>
+                  <td className="px-4 py-2.5 text-muted-foreground">
+                    কোনো অ্যাকাউন্ট থেকে ক্যাশ বের হয় না, তাই অপেক্ষা লাগে না
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Practical Bangla Examples */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+          <div className="p-4 rounded border border-border bg-muted/35 space-y-2">
+            <p className="font-semibold text-foreground">
+              বাস্তব উদাহরণ ১: Admin রিটার্ন এন্ট্রি দিলেন, টাকা Cashier-এর কাছে
+            </p>
+            <ol className="space-y-1.5 text-text-description list-decimal list-inside leading-relaxed">
+              <li>
+                মেম্বার <strong>আফিফের</strong> ৳২,০০০ তোলার প্রয়োজন। Admin ফর্ম
+                পূরণ করে সাবমিট করলেন — সিস্টেম সাথে সাথে ব্যালেন্স না কেটে স্ট্যাটাস
+                রাখবে <strong>Pending (Awaiting Cashier)</strong> এবং Cashier-এর
+                কাছে ইমেইল অ্যালার্ট পাঠাবে।
+              </li>
+              <li>
+                <strong>Cashier</strong> ২ ঘণ্টা পরে নিজের সময়মতো bKash থেকে
+                ৳২,০০০ পাঠিয়ে <em>Review → Approve &amp; Pay</em>-তে আসল
+                অ্যাকাউন্ট, চার্জ (যদি থাকে) ও TrxID দেবেন।
+              </li>
+              <li>
+                ঠিক ওই মুহূর্তে গ্রুপ অ্যাকাউন্ট ও আফিফের ব্যালেন্স কমবে এবং আফিফ
+                আসল পেআউট রিসিট ইমেইল পাবেন।
+              </li>
+            </ol>
+          </div>
+
+          <div className="p-4 rounded border border-border bg-muted/35 space-y-2">
+            <p className="font-semibold text-foreground">
+              বাস্তব উদাহরণ ২: Admin বা Cashier নিজের টাকা জমা/উত্তোলন করলে
+            </p>
+            <ol className="space-y-1.5 text-text-description list-decimal list-inside leading-relaxed">
+              <li>
+                <strong>Admin</strong> নিজে ৳১,০০০ ডিপোজিট বা রিটার্ন সাবমিট করলে
+                সিস্টেম সেটা <strong>Pending</strong> রাখে — <strong>Cashier</strong>{" "}
+                তা যাচাই করে Approve করেন (Admin নিজেরটা নিজে Approve করতে পারেন
+                না)।
+              </li>
+              <li>
+                আবার <strong>Cashier</strong> নিজের ৳১,০০০ ডিপোজিট বা রিটার্ন
+                রিকোয়েস্ট করলে সেটা <strong>Pending</strong> থাকে — আর{" "}
+                <strong>Admin</strong> যাচাই করে Approve করেন। ফলে কারো একার হাতে
+                অনিয়মের সুযোগ থাকে না।
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 7: Audit Trail & Emails */}
       <section
         id="transparency"
         className="bg-card border border-border rounded-md p-5 space-y-4 scroll-mt-4"
@@ -443,7 +655,7 @@ export default function PoliciesPage() {
           </div>
           <div>
             <h2 className="text-base font-semibold text-foreground">
-              ৬. কোথায় কোথায় হিসাব ও প্রমাণ দেখতে পাবেন?
+              ৭. কোথায় কোথায় হিসাব ও প্রমাণ দেখতে পাবেন?
             </h2>
             <p className="text-xs text-muted-foreground mt-0.5">
               প্রতিটি মেম্বার নিজেই সব চার্জ, শতাংশ ও ব্যালেন্স যাচাই করতে পারেন:

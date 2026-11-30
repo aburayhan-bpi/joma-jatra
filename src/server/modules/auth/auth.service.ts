@@ -17,6 +17,7 @@ import {
 import { connectDB } from "../../core/db";
 import { serverEnv } from "../../core/env";
 import { getMemberBalance } from "../../shared/accounting.service";
+import { hasActiveCashierInGroup } from "../../shared/custody-policy";
 import { roundMoney } from "../../shared/normalize";
 import { sendEmail } from "../../shared/email";
 import { buildPasswordResetOtpEmail } from "../../shared/email-templates";
@@ -174,14 +175,16 @@ export async function refreshAuthTokens(refreshToken: string) {
  * and private personal monthly goal.
  */
 export async function getAuthenticatedProfile(authUser: AuthUser) {
-  const [balance, privateFields] = await Promise.all([
+  const [balance, privateFields, hasActiveCashier] = await Promise.all([
     getMemberBalance(authUser.id),
     UserModel.findById(authUser.id).select("+personalMonthlyGoal").lean(),
+    hasActiveCashierInGroup(),
   ]);
 
   return {
     ...formatAuthUser(authUser.doc),
     personalMonthlyGoal: roundMoney(privateFields?.personalMonthlyGoal || 0),
+    hasActiveCashier,
     financialSummary: balance,
   };
 }
@@ -255,10 +258,14 @@ export async function updateAuthenticatedProfile(
     });
   }
 
-  const balance = await getMemberBalance(user._id);
+  const [balance, hasActiveCashier] = await Promise.all([
+    getMemberBalance(user._id),
+    hasActiveCashierInGroup(),
+  ]);
   return {
     ...formatAuthUser(user),
     personalMonthlyGoal: roundMoney(user.personalMonthlyGoal || 0),
+    hasActiveCashier,
     financialSummary: balance,
   };
 }

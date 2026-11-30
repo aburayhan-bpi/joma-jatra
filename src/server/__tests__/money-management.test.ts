@@ -40,6 +40,13 @@ import {
 } from "../shared/pagination";
 import { checkRateLimit, clearRateLimitStore } from "../shared/rate-limit";
 import { safeImageUrlSchema } from "../shared/validation-helpers";
+import {
+  evaluateDepositReviewPermission,
+  evaluateReturnReviewPermission,
+  resolveDepositCreationPolicy,
+  resolveReturnCreationPolicy,
+} from "../../utils/custodyPolicy";
+import { computeExcelColumnWidths } from "../../utils/exportStatements";
 
 describe("Accounting Reconciliation & Account Balance Math", () => {
   it("computes single account balance accurately across deposits, returns, transfers, and charges", () => {
@@ -575,5 +582,181 @@ describe("Domain Zod Validations", () => {
     };
     expect(fullIdFilter.$or).toHaveLength(4);
     expect(String(fullIdFilter.$or?.[3]?._id)).toBe("6b0416d166c353cb8a822fbb");
+  });
+
+  it("auto-sizes Excel column widths from table rows while ignoring merged title banners", () => {
+    const aoa = [
+      ["JomaJatra — Very Long Merged Statement Title Banner That Must Not Stretch Column A"],
+      [],
+      ["SL.", "Member", "Summary"],
+      [1, "Abu Rayhan", "প্রথম ডিপোজিট 🤩"],
+    ];
+    const cols = computeExcelColumnWidths(aoa, 2);
+    expect(cols).toHaveLength(3);
+    // Column A stays compact (minimum 10) instead of stretching to the banner length
+    expect(cols[0].wch).toBe(10);
+    expect(cols[1].wch).toBeGreaterThanOrEqual(13);
+    // Bangla + emoji summary gets wider allowance than pure ASCII char count
+    expect(cols[2].wch).toBeGreaterThanOrEqual(19);
+  });
+
+  it("enforces Option A2 Strict Cashier Custody & Admin/Cashier Maker-Checker rules across deposits and returns", () => {
+    // 1. Deposits: Admin self-deposit stays PENDING when active Cashier exists; Admin for others auto-approves; solo Admin auto-approves
+    expect(
+      resolveDepositCreationPolicy({
+        actorRole: "ADMIN",
+        isSelfEntry: true,
+        hasActiveCashier: true,
+      }),
+    ).toMatchObject({ status: "PENDING", canAutoApprove: false, canCustomDate: false });
+
+    expect(
+      resolveDepositCreationPolicy({
+        actorRole: "ADMIN",
+        isSelfEntry: false,
+        hasActiveCashier: true,
+      }),
+    ).toMatchObject({ status: "APPROVED", entrySource: "ADMIN_MANUAL", canAutoApprove: true });
+
+    expect(
+      resolveDepositCreationPolicy({
+        actorRole: "ADMIN",
+        isSelfEntry: true,
+        hasActiveCashier: false,
+      }),
+    ).toMatchObject({ status: "APPROVED", canAutoApprove: true });
+
+    expect(
+      evaluateDepositReviewPermission({
+        actorRole: "ADMIN",
+        actorId: "admin1",
+        targetMemberId: "admin1",
+        hasActiveCashier: true,
+      }).allowed,
+    ).toBe(false);
+
+    expect(
+      evaluateDepositReviewPermission({
+        actorRole: "CASHIER",
+        actorId: "cashier1",
+        targetMemberId: "admin1",
+        hasActiveCashier: true,
+      }).allowed,
+    ).toBe(true);
+
+    // 2. Returns (Option A2): Admin cash/wallet returns stay PENDING when Cashier exists; DONATED_WAIVER auto-approves
+    expect(
+      resolveReturnCreationPolicy({
+        actorRole: "ADMIN",
+        isSelfEntry: false,
+        hasActiveCashier: true,
+        requestedReturnType: "PARTIAL",
+      }),
+    ).toMatchObject({
+      status: "PENDING",
+      canAutoApprove: false,
+      canChooseWaiver: true,
+    });
+
+    expect(
+      resolveReturnCreationPolicy({
+        actorRole: "ADMIN",
+        isSelfEntry: false,
+        hasActiveCashier: true,
+        requestedReturnType: "DONATED_WAIVER",
+      }),
+    ).toMatchObject({
+      status: "APPROVED",
+      canAutoApprove: true,
+      entrySource: "ADMIN_MANUAL",
+    });
+
+    // Solo Admin fallback (no active Cashier) allows immediate payout
+    expect(
+      resolveReturnCreationPolicy({
+        actorRole: "ADMIN",
+        isSelfEntry: false,
+        hasActiveCashier: false,
+        requestedReturnType: "PARTIAL",
+      }),
+    ).toMatchObject({ status: "APPROVED", canAutoApprove: true });
+
+    // Cashier pays others immediately; Cashier self-request stays PENDING for Admin
+    expect(
+      resolveReturnCreationPolicy({
+        actorRole: "CASHIER",
+        isSelfEntry: false,
+        hasActiveCashier: true,
+        requestedReturnType: "PARTIAL",
+      }),
+    ).toMatchObject({ status: "APPROVED", entrySource: "CASHIER_MANUAL" });
+
+    expect(
+      resolveReturnCreationPolicy({
+        actorRole: "CASHIER",
+        isSelfEntry: true,
+        hasActiveCashier: true,
+        requestedReturnType: "PARTIAL",
+      }),
+    ).toMatchObject({ status: "PENDING", canChooseWaiver: false });
+
+    // 3. Return review permissions: Cashier approves member & Admin returns; Admin approves ONLY Cashier's self-request (no deadlock) or when no active Cashier exists
+    expect(
+      evaluateReturnReviewPermission({
+        actorRole: "ADMIN",
+        actorId: "admin1",
+        targetMemberId: "mem1",
+        targetMemberRole: "MEMBER",
+        returnType: "PARTIAL",
+        hasActiveCashier: true,
+      }).allowed,
+    ).toBe(false);
+
+    expect(
+      evaluateReturnReviewPermission({
+        actorRole: "CASHIER",
+        actorId: "cashier1",
+        targetMemberId: "mem1",
+        targetMemberRole: "MEMBER",
+        returnType: "PARTIAL",
+        hasActiveCashier: true,
+      }).allowed,
+    ).toBe(true);
+
+    expect(
+      evaluateReturnReviewPermission({
+        actorRole: "ADMIN",
+        actorId: "admin1",
+        targetMemberId: "cashier1",
+        targetMemberRole: "CASHIER",
+        returnType: "PARTIAL",
+        hasActiveCashier: true,
+      }).allowed,
+    ).toBe(true);
+
+    expect(
+      evaluateReturnReviewPermission({
+        actorRole: "CASHIER",
+        actorId: "cashier1",
+        targetMemberId: "cashier1",
+        targetMemberRole: "CASHIER",
+        returnType: "PARTIAL",
+        hasActiveCashier: true,
+      }).allowed,
+    ).toBe(false);
+
+    // Email alerts inform Admin/Cashier cleanly without breaking Cashier self-request guidance
+    const adminPendingReturnMail = buildPendingApprovalRequestEmail({
+      kind: "RETURN",
+      recipientName: "Rezwan",
+      recipientRole: "CASHIER",
+      requesterName: "Abu Rayhan",
+      requesterRole: "ADMIN",
+      amount: 1200,
+      date: new Date("2026-11-30T10:00:00Z"),
+      returnType: "PARTIAL",
+      recipientAccount: "01700000001",
+    });
+    expect(adminPendingReturnMail.html).toContain("Cashier disbursement");
   });
 });

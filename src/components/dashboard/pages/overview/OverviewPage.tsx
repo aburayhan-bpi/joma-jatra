@@ -1,6 +1,7 @@
 "use client";
 
 import CopyButton from "@/components/shared/CopyButton";
+import EmptyState from "@/components/shared/EmptyState";
 import InlineLoader from "@/components/shared/InlineLoader";
 import LedgerStatCard from "@/components/shared/LedgerStatCard";
 import PageHeader from "@/components/shared/PageHeader";
@@ -15,6 +16,10 @@ import {
 import { useReviewDepositMutation } from "@/redux/api/deposits/depositsApi";
 import { selectCurrentUser } from "@/redux/features/user/authSlice";
 import { useAppSelector } from "@/redux/hooks";
+import {
+  evaluateDepositReviewPermission,
+  evaluateReturnReviewPermission,
+} from "@/utils/custodyPolicy";
 import { formatDate } from "@/utils/formatDate";
 import {
   formatMonthLabel,
@@ -26,6 +31,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Banknote,
+  BarChart3,
   CalendarCheck2,
   Check,
   CheckCircle2,
@@ -71,6 +77,7 @@ export default function OverviewPage() {
   const user = useAppSelector(selectCurrentUser);
   const isAdmin = user?.role === "ADMIN";
   const isManager = isAdmin || user?.role === "CASHIER";
+  const hasActiveCashier = Boolean(user?.hasActiveCashier);
 
   const { data: summaryRes, isLoading } = useGetDashboardSummaryQuery();
   // Include inactive/former members so monthly chart bars match the group Target card and See More modal
@@ -624,9 +631,13 @@ export default function OverviewPage() {
               </ResponsiveContainer>
             </div>
           ) : (
-            <div className="h-64 flex items-center justify-center text-xs text-muted-foreground">
-              No monthly collection data recorded yet.
-            </div>
+            <EmptyState
+              variant="embedded"
+              icon={<BarChart3 className="w-5 h-5" />}
+              title="No monthly collection data yet"
+              description="Approved group deposits and targets over recent months will appear here."
+              className="h-64"
+            />
           )}
         </div>
 
@@ -650,14 +661,14 @@ export default function OverviewPage() {
           </div>
 
           {accountBalances.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
-              <div className="w-10 h-10 rounded-md border bg-[#edf3f8] text-[#285a84] border-[#d2e0ed] flex items-center justify-center mb-2.5">
-                <Landmark className="w-5 h-5" />
-              </div>
-              <p className="text-xs text-muted-foreground">
-                No payment accounts added yet.
-              </p>
-            </div>
+            <EmptyState
+              variant="embedded"
+              tone="search"
+              icon={<Landmark className="w-5 h-5" />}
+              title="No payment accounts added yet"
+              description="Group Bank, bKash, Nagad, or Cash accounts will appear here once configured."
+              className="flex-1"
+            />
           ) : (
             <div className="divide-y divide-border flex-1">
               {accountBalances.map((acc) => (
@@ -743,8 +754,18 @@ export default function OverviewPage() {
               <tbody className="divide-y divide-border">
                 {pendingDeposits.map((dep) => {
                   const depMemberId = dep.memberId?._id || dep.memberId?.id;
-                  const isOwnCashierRequest =
-                    user?.role === "CASHIER" && depMemberId === user?.id;
+                  const reviewCheck = user
+                    ? evaluateDepositReviewPermission({
+                        actorRole: user.role,
+                        actorId: user.id,
+                        targetMemberId: depMemberId || "",
+                        hasActiveCashier,
+                      })
+                    : { allowed: false };
+                  const waitingLabel =
+                    user?.role === "CASHIER"
+                      ? "Awaiting Admin"
+                      : "Awaiting Cashier";
 
                   return (
                     <tr key={dep.id} className="hover:bg-muted/30">
@@ -787,9 +808,9 @@ export default function OverviewPage() {
                             </button>
                           )}
 
-                          {isOwnCashierRequest ? (
+                          {!reviewCheck.allowed ? (
                             <span className="text-[11px] text-gold-dark font-medium px-2">
-                              Awaiting Admin
+                              {waitingLabel}
                             </span>
                           ) : (
                             <button
@@ -808,33 +829,58 @@ export default function OverviewPage() {
                   );
                 })}
 
-                {pendingReturns.map((ret) => (
-                  <tr key={ret.id} className="hover:bg-muted/30">
-                    <td className="px-4 py-3">
-                      <StatusPill status="PENDING" label="Return" />
-                    </td>
-                    <td className="px-4 py-3 font-medium text-foreground">
-                      {ret.memberId?.name || "Member"}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">
-                      {formatDate(ret.returnDate)}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-muted-foreground">
-                      {ret.recipientAccount || ret.reason || "Return request"}
-                    </td>
-                    <td className="px-4 py-3 text-right font-semibold font-money text-gold-dark">
-                      {formatTaka(ret.amount)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Link
-                        href="/dashboard/returns?status=PENDING"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border text-xs font-medium text-foreground hover:bg-muted cursor-pointer"
-                      >
-                        Review
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+                {pendingReturns.map((ret) => {
+                  const retMemberId = ret.memberId?._id || ret.memberId?.id;
+                  const reviewCheck = user
+                    ? evaluateReturnReviewPermission({
+                        actorRole: user.role,
+                        actorId: user.id,
+                        targetMemberId: retMemberId || "",
+                        targetMemberRole: ret.memberId?.role,
+                        returnType: ret.returnType,
+                        hasActiveCashier,
+                      })
+                    : { allowed: false };
+                  const waitingLabel =
+                    user?.role === "CASHIER"
+                      ? "Awaiting Admin"
+                      : "Awaiting Cashier";
+
+                  return (
+                    <tr key={ret.id} className="hover:bg-muted/30">
+                      <td className="px-4 py-3">
+                        <StatusPill status="PENDING" label="Return" />
+                      </td>
+                      <td className="px-4 py-3 font-medium text-foreground">
+                        {ret.memberId?.name || "Member"}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">
+                        {formatDate(ret.returnDate)}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">
+                        {ret.recipientAccount || ret.reason || "Return request"}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold font-money text-gold-dark">
+                        {formatTaka(ret.amount)}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          {!reviewCheck.allowed && (
+                            <span className="text-[11px] text-gold-dark font-medium">
+                              {waitingLabel}
+                            </span>
+                          )}
+                          <Link
+                            href="/dashboard/returns?status=PENDING"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border text-xs font-medium text-foreground hover:bg-muted cursor-pointer"
+                          >
+                            {reviewCheck.allowed ? "Review" : "View"}
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

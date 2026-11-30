@@ -1,4 +1,4 @@
-import { EntrySource, PaymentMethodType, TransactionStatus } from "@/types/backend";
+import { PaymentMethodType } from "@/types/backend";
 import {
   badRequest,
   conflict,
@@ -12,6 +12,11 @@ import {
   getMemberBalance,
 } from "../../shared/accounting.service";
 import { notifyManagersOfPendingRequest } from "../../shared/approval-notification";
+import { hasActiveCashierInGroup } from "../../shared/custody-policy";
+import {
+  evaluateDepositReviewPermission,
+  resolveDepositCreationPolicy,
+} from "@/utils/custodyPolicy";
 import { safeSendEmail } from "../../shared/email";
 import { buildDepositReceiptEmail } from "../../shared/email-templates";
 import {
@@ -204,32 +209,26 @@ export async function createDeposit(
   await ensureUniqueTrxId(normalizedTrx);
 
   const isSelfEntry = targetMember._id.toString() === actor.id;
-  // Cashiers entering their own deposit follow regular member rules (cannot backdate or self-approve)
-  const canAutoApproveAndBackdate =
-    actor.role === "ADMIN" || (actor.role === "CASHIER" && !isSelfEntry);
+  const hasActiveCashier =
+    actor.role === "ADMIN" && isSelfEntry
+      ? await hasActiveCashierInGroup()
+      : false;
+  const policy = resolveDepositCreationPolicy({
+    actorRole: actor.role,
+    isSelfEntry,
+    hasActiveCashier,
+  });
 
-  const depositDate = canAutoApproveAndBackdate
+  const depositDate = policy.canCustomDate
     ? resolveTransactionDate(input.depositDate)
     : new Date();
   const month = input.month || formatYearMonth(depositDate);
 
-  // Determine approval status & entrySource
-  let status: TransactionStatus = "PENDING";
-  let entrySource: EntrySource = "MEMBER_REQUEST";
-  let reviewedBy = null;
-  let reviewedAt = null;
-
-  if (actor.role === "ADMIN") {
-    status = "APPROVED";
-    entrySource = "ADMIN_MANUAL";
-    reviewedBy = toObjectId(actor.id, "actorId");
-    reviewedAt = new Date();
-  } else if (actor.role === "CASHIER" && !isSelfEntry) {
-    status = "APPROVED";
-    entrySource = "CASHIER_MANUAL";
-    reviewedBy = toObjectId(actor.id, "actorId");
-    reviewedAt = new Date();
-  }
+  const { status, entrySource } = policy;
+  const reviewedBy = policy.canAutoApprove
+    ? toObjectId(actor.id, "actorId")
+    : null;
+  const reviewedAt = policy.canAutoApprove ? new Date() : null;
 
   const deposit = await DepositModel.create({
     memberId: targetMember._id,
@@ -489,9 +488,20 @@ export async function reviewDeposit(
     throw badRequest(`This deposit has already been ${deposit.status}`);
   }
 
-  if (actor.role === "CASHIER" && deposit.memberId.toString() === actor.id) {
+  const isOwnDeposit = deposit.memberId.toString() === actor.id;
+  const hasActiveCashier =
+    actor.role === "ADMIN" && isOwnDeposit
+      ? await hasActiveCashierInGroup()
+      : false;
+  const reviewCheck = evaluateDepositReviewPermission({
+    actorRole: actor.role,
+    actorId: actor.id,
+    targetMemberId: deposit.memberId.toString(),
+    hasActiveCashier,
+  });
+  if (!reviewCheck.allowed) {
     throw forbidden(
-      "Cashiers cannot approve or reject their own deposits. Please ask an Admin.",
+      reviewCheck.reason || "You are not permitted to review this deposit.",
     );
   }
 

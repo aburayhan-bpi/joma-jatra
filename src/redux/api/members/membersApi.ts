@@ -41,7 +41,7 @@ const membersApi = baseApi.injectEndpoints({
         method: "POST",
         body,
       }),
-      invalidatesTags: ["Members", "Dashboard", "ActivityLogs"],
+      invalidatesTags: ["Members", "User", "Dashboard", "ActivityLogs"],
     }),
     updateMember: builder.mutation<IMemberResponse, IUpdateMemberPayload>({
       query: ({ id, ...body }) => ({
@@ -80,6 +80,7 @@ const membersApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: [
         "Members",
+        "User",
         "Returns",
         "PaymentAccounts",
         "Dashboard",

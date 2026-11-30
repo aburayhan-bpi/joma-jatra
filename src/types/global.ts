@@ -94,6 +94,7 @@ export interface IAuthUser {
   joinedAt?: string;
   mustChangePassword?: boolean;
   personalMonthlyGoal?: number;
+  hasActiveCashier?: boolean;
 }
 
 export interface IUserProfile extends IAuthUser {

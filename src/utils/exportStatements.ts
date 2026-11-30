@@ -6,7 +6,7 @@ import {
 import jsPDF from "jspdf";
 import * as XLSX from "xlsx";
 import { formatDate } from "./formatDate";
-import { formatMonthLabel, formatTaka, roundCurrency } from "./formatMoney";
+import { formatMonthLabel, roundCurrency } from "./formatMoney";
 
 const INK_DARK: [number, number, number] = [17, 24, 39];
 const INK_BODY: [number, number, number] = [51, 65, 85];
@@ -399,6 +399,77 @@ function drawRunningFooters(
 }
 
 /**
+ * Estimates visual spreadsheet display width for a single cell value, giving
+ * wider allowance to non-ASCII scripts (Bangla, ৳, emojis) so Excel never truncates text.
+ */
+function estimateExcelCellWidth(cell: unknown): number {
+  if (cell === null || cell === undefined) return 0;
+  const text = String(cell);
+  if (!text) return 0;
+
+  let width = 0;
+  for (const ch of splitGraphemes(text)) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (code >= 0x1f000) {
+      width += 2.2;
+    } else if (code > 0x024f) {
+      // Multi-codepoint conjuncts/matras render wider in Excel than single glyphs
+      width += Array.from(ch).length > 1 ? 1.85 : 1.35;
+    } else {
+      width += 1;
+    }
+  }
+  return Math.ceil(width);
+}
+
+/**
+ * Computes auto-fitted Excel column widths (`{ wch }[]`) from table rows starting at
+ * `startRowIndex` so top merged banner titles do not over-stretch Column A.
+ */
+export function computeExcelColumnWidths(
+  aoa: unknown[][],
+  startRowIndex = 0,
+  minWidth = 10,
+  maxWidth = 54,
+): Array<{ wch: number }> {
+  const tableRows = aoa.slice(startRowIndex);
+  const colCount = tableRows.reduce((max, row) => Math.max(max, row.length), 0);
+  const widths: number[] = Array.from({ length: colCount }, () => minWidth);
+
+  for (const row of tableRows) {
+    for (let c = 0; c < row.length; c++) {
+      const estimated = estimateExcelCellWidth(row[c]) + 3;
+      if (estimated > widths[c]) {
+        widths[c] = estimated;
+      }
+    }
+  }
+
+  return widths.map((w) => ({ wch: Math.min(maxWidth, Math.max(minWidth, w)) }));
+}
+
+/**
+ * Builds an Excel worksheet with merged top banner rows, auto-fitted column widths,
+ * and optional frozen header rows.
+ */
+function buildAutoSizedWorksheet(
+  aoa: unknown[][],
+  headerRowIndex: number,
+  colCount: number,
+  mergedBannerRows: number[],
+): XLSX.WorkSheet {
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = computeExcelColumnWidths(aoa, headerRowIndex);
+  if (colCount > 1 && mergedBannerRows.length > 0) {
+    ws["!merges"] = mergedBannerRows.map((r) => ({
+      s: { r, c: 0 },
+      e: { r, c: colCount - 1 },
+    }));
+  }
+  return ws;
+}
+
+/**
  * Exports the Member × Month flexible savings matrix to an Excel (.xlsx) file.
  */
 export function exportMonthlyMatrixExcel(
@@ -407,9 +478,11 @@ export function exportMonthlyMatrixExcel(
 ) {
   const meta = getExportTimeMeta();
   const headers = [
+    "SL.",
     "Member",
     "Role",
     "Status",
+    "Member ID",
     ...matrix.months.map((m) => formatMonthLabel(m.month)),
     "All-Time Saved (BDT)",
     "All-Time Returned (BDT)",
@@ -417,23 +490,27 @@ export function exportMonthlyMatrixExcel(
     "All-Time Net (BDT)",
   ];
 
-  const rows = matrix.rows.map((row) => [
+  const rows = matrix.rows.map((row, idx) => [
+    idx + 1,
     row.name,
     row.role,
     row.status,
+    row.id ? row.id.slice(-8).toUpperCase() : "—",
     ...matrix.months.map((m) => {
       const cell = row.monthlyBreakdown[m.month];
-      return cell === null ? "—" : cell.amount;
+      return cell === null ? "—" : roundCurrency(cell.amount);
     }),
-    row.totalDeposited,
-    row.totalReturned,
-    row.totalCharges || 0,
-    row.netBalance,
+    roundCurrency(row.totalDeposited),
+    roundCurrency(row.totalReturned),
+    roundCurrency(row.totalCharges || 0),
+    roundCurrency(row.netBalance),
   ]);
 
   // Append monthly totals footer row with 2-decimal rounding
   rows.push([
+    "",
     "Monthly Collected Total",
+    "",
     "",
     "",
     ...matrix.months.map((m) => roundCurrency(m.collectedAmount)),
@@ -443,15 +520,54 @@ export function exportMonthlyMatrixExcel(
     roundCurrency(matrix.rows.reduce((sum, r) => sum + r.netBalance, 0)),
   ]);
 
-  const worksheet = XLSX.utils.aoa_to_sheet([
+  const sheetAoa = [
     [`JomaJatra — Monthly Savings Statement (${yearLabel})`],
-    [`Generated: ${meta.timestampText}`],
+    [
+      `Generated: ${meta.timestampText}  •  Active/Listed Members: ${matrix.rows.length}  •  Currency: BDT`,
+    ],
     [],
     headers,
     ...rows,
+  ];
+  const worksheet = buildAutoSizedWorksheet(sheetAoa, 3, headers.length, [0, 1]);
+  // Keep SL. column compact
+  if (worksheet["!cols"]?.[0]) worksheet["!cols"][0] = { wch: 6 };
+
+  // Second sheet: Month-wise Target vs Collected summary (matches PDF breakdown)
+  const targetHeaders = [
+    "SL.",
+    "Month",
+    "Target (BDT)",
+    "Collected (BDT)",
+    "Deposits",
+    "Progress (%)",
+  ];
+  const targetRows = matrix.months.map((m, idx) => [
+    idx + 1,
+    formatMonthLabel(m.month),
+    roundCurrency(m.targetAmount),
+    roundCurrency(m.collectedAmount),
+    m.depositCount,
+    `${m.progressPercent}%`,
   ]);
+  const targetsAoa = [
+    [`JomaJatra — Month-wise Target vs Collected (${yearLabel})`],
+    [`Generated: ${meta.timestampText}`],
+    [],
+    targetHeaders,
+    ...targetRows,
+  ];
+  const targetsSheet = buildAutoSizedWorksheet(
+    targetsAoa,
+    3,
+    targetHeaders.length,
+    [0, 1],
+  );
+  if (targetsSheet["!cols"]?.[0]) targetsSheet["!cols"][0] = { wch: 6 };
+
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "Monthly Savings");
+  XLSX.utils.book_append_sheet(workbook, targetsSheet, "Monthly Targets");
   XLSX.writeFile(
     workbook,
     `JomaJatra_Monthly_Sheet_${yearLabel}_${meta.fileDate}.xlsx`,
@@ -703,7 +819,9 @@ export function exportMemberAuditExcel(
   entries: IMemberAuditTrailEntry[],
 ) {
   const meta = getExportTimeMeta();
+  const shortId = member.id ? member.id.slice(-8).toUpperCase() : "—";
   const headers = [
+    "SL.",
     "Date",
     "Category",
     "Type",
@@ -718,7 +836,8 @@ export function exportMemberAuditExcel(
     "Reviewed By",
   ];
 
-  const rows = entries.map((e) => [
+  const rows = entries.map((e, idx) => [
+    idx + 1,
     formatDate(e.date),
     e.eventCategory,
     e.eventType,
@@ -730,28 +849,31 @@ export function exportMemberAuditExcel(
     e.amount === null
       ? "—"
       : e.direction === "DEBIT"
-        ? -e.amount
-        : e.direction === "CREDIT"
-          ? e.amount
-          : `BDT ${e.amount.toLocaleString()} (Neutral)`,
+        ? -roundCurrency(e.amount)
+        : roundCurrency(e.amount),
     e.status || "—",
     e.performedBy?.name || "—",
     e.reviewedBy?.name || "—",
   ]);
 
-  const ws = XLSX.utils.aoa_to_sheet([
-    [`JomaJatra Member Statement — ${member.name} (${member.email})`],
-    [`Generated: ${meta.timestampText}`],
+  const sheetAoa = [
     [
-      `Total Deposited: ${formatTaka(member.financialSummary.totalDeposited)}`,
-      `Total Returned: ${formatTaka(member.financialSummary.totalReturned)}`,
-      `Charges Deducted: ${formatTaka(member.financialSummary.totalCharges || 0)}`,
-      `Net Balance: ${formatTaka(member.financialSummary.netBalance)}`,
+      `JomaJatra — Member Statement  |  ${member.name} (${member.role} • ${member.status})`,
+    ],
+    [
+      `Member ID: ${shortId}  •  Email: ${member.email}${member.phone ? `  •  Phone: ${member.phone}` : ""}  •  Joined: ${formatDate(member.joinedAt)}  •  Generated: ${meta.timestampText}`,
+    ],
+    [
+      `Summary: Saved ${formatLedgerMoney(member.financialSummary.totalDeposited)}  •  Returned ${formatLedgerMoney(member.financialSummary.totalReturned)}  •  Charges ${formatLedgerMoney(member.financialSummary.totalCharges || 0)}  •  Net Balance ${formatLedgerMoney(member.financialSummary.netBalance)}`,
     ],
     [],
     headers,
     ...rows,
-  ]);
+  ];
+
+  const ws = buildAutoSizedWorksheet(sheetAoa, 4, headers.length, [0, 1, 2]);
+  if (ws["!cols"]?.[0]) ws["!cols"][0] = { wch: 6 };
+
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Audit Trail");
   const safeName = member.name.replace(/\s+/g, "_");

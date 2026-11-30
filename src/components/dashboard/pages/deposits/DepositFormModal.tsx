@@ -14,6 +14,7 @@ import { useGetMembersQuery } from "@/redux/api/members/membersApi";
 import { selectCurrentUser } from "@/redux/features/user/authSlice";
 import { useAppSelector } from "@/redux/hooks";
 import { IDeposit } from "@/types/global";
+import { resolveDepositCreationPolicy } from "@/utils/custodyPolicy";
 import {
   getApiErrorMessage,
   getCurrentYearMonth,
@@ -86,10 +87,20 @@ function DepositForm({
     : allAccounts;
   const members = membersRes?.data || [];
 
-  // Only Admin, or Cashier recording for another member, can backdate a deposit
+  const hasActiveCashier = Boolean(user?.hasActiveCashier);
+  const isSelfEntry = !memberId || memberId === user?.id;
+  const creationPolicy = user
+    ? resolveDepositCreationPolicy({
+        actorRole: user.role,
+        isSelfEntry,
+        hasActiveCashier,
+      })
+    : null;
+
+  // Admin can backdate on edit, or during creation whenever backend auto-approval applies
   const canCustomDate =
-    user?.role === "ADMIN" ||
-    (user?.role === "CASHIER" && !isEditing && memberId !== user?.id);
+    (isEditing && user?.role === "ADMIN") ||
+    (!isEditing && Boolean(creationPolicy?.canCustomDate));
 
   // Default to the first active account cleanly without useEffect
   const activeAccountId = paymentAccountId || accounts[0]?.id || "";
@@ -137,8 +148,7 @@ function DepositForm({
           note: note.trim() || undefined,
         }).unwrap();
         toast.success(
-          user?.role === "ADMIN" ||
-            (user?.role === "CASHIER" && memberId !== user?.id)
+          creationPolicy?.canAutoApprove
             ? "Deposit recorded & approved"
             : "Deposit submitted for approval",
         );
@@ -229,7 +239,11 @@ function DepositForm({
           />
           {!canCustomDate && (
             <p className="text-[11px] text-muted-foreground">
-              Member deposits are automatically timestamped with today&apos;s date.
+              {user?.role === "ADMIN" && isSelfEntry && hasActiveCashier
+                ? "Your own deposit stays Pending for Cashier verification and uses today's date."
+                : user?.role === "CASHIER" && isSelfEntry
+                  ? "Your own deposit stays Pending for Admin verification and uses today's date."
+                  : "Member deposits are automatically timestamped with today's date."}
             </p>
           )}
         </div>
@@ -329,7 +343,7 @@ export default function DepositFormModal({
         isEditing
           ? "Changes are logged in the member's audit trail"
           : isManager
-            ? "Manual deposits for other members are approved immediately"
+            ? "Deposits for other members approve immediately; self-entries wait for peer verification"
             : "Submit your payment details for Admin/Cashier verification"
       }
       className="max-w-lg"

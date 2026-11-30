@@ -4,6 +4,7 @@ import { Pagination } from "@/components/dashboard/pagination";
 import { SearchBar } from "@/components/dashboard/search-bar";
 import ConfirmModal from "@/components/shared/ConfirmModal";
 import CopyButton from "@/components/shared/CopyButton";
+import EmptyState from "@/components/shared/EmptyState";
 import InlineLoader from "@/components/shared/InlineLoader";
 import PageHeader from "@/components/shared/PageHeader";
 import ProofPreviewModal, {
@@ -34,10 +35,12 @@ import useSetParamsForPagination from "@/utils/setParamsForPagination";
 import {
   ArrowLeftRight,
   Eye,
+  Landmark,
   Pencil,
   Plus,
   Receipt,
   RotateCcw,
+  SearchX,
   Trash2,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -167,6 +170,94 @@ export default function AccountsPage() {
         ? transfersRes?.meta
         : chargesRes?.meta;
 
+  const renderTabEmptyState = (kind: AccountsTab) => {
+    if (onlyDeleted) {
+      const label =
+        kind === "accounts"
+          ? "payment accounts"
+          : kind === "transfers"
+            ? "transfers"
+            : "account charges";
+      return (
+        <EmptyState
+          tone="trash"
+          icon={<Trash2 className="w-5 h-5" />}
+          title="Trash is empty"
+          description={`No deleted ${label} found. Any soft-deleted entries appear here for Admin recovery.`}
+        />
+      );
+    }
+
+    if (search) {
+      const label =
+        kind === "accounts"
+          ? "payment accounts"
+          : kind === "transfers"
+            ? "transfers"
+            : "account charges";
+      return (
+        <EmptyState
+          tone="search"
+          icon={<SearchX className="w-5 h-5" />}
+          title={`No ${label} match "${search}"`}
+          description="Try a different keyword or clear the search bar to see all entries."
+          action={{
+            label: "Clear Search",
+            onClick: () => setParams({ search: null, page: 1 }),
+          }}
+        />
+      );
+    }
+
+    const emptyConfig = {
+      accounts: {
+        icon: <Landmark className="w-5 h-5" />,
+        title: "No payment accounts added yet",
+        description:
+          "Add your group's Bank, bKash, Nagad, or Cash accounts so deposits and balances can be tracked.",
+        actionLabel: "Add Account",
+        onAction: () => {
+          setEditingAccount(null);
+          setAccountModalOpen(true);
+        },
+      },
+      transfers: {
+        icon: <ArrowLeftRight className="w-5 h-5" />,
+        title: "No internal transfers recorded yet",
+        description:
+          "Move money between group accounts (for example, mobile wallet cash-out to Cash in Hand) with fee tracking.",
+        actionLabel: "New Transfer",
+        onAction: () => setTransferModalOpen(true),
+      },
+      charges: {
+        icon: <Receipt className="w-5 h-5" />,
+        title: "No standalone account charges recorded yet",
+        description:
+          "Record bank maintenance fees, SMS charges, or wallet deductions against group accounts here.",
+        actionLabel: "Record Charge",
+        onAction: () => setChargeModalOpen(true),
+      },
+    }[kind];
+
+    return (
+      <EmptyState
+        icon={emptyConfig.icon}
+        title={emptyConfig.title}
+        description={emptyConfig.description}
+        action={
+          isManager
+            ? {
+                label: emptyConfig.actionLabel,
+                variant: "primary",
+                icon: <Plus className="w-3.5 h-3.5" />,
+                onClick: emptyConfig.onAction,
+              }
+            : undefined
+        }
+      />
+    );
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -278,11 +369,7 @@ export default function AccountsPage() {
         (isAccountsLoading ? (
           <InlineLoader text="Loading payment accounts..." />
         ) : accounts.length === 0 ? (
-          <div className="bg-card border border-border rounded-md p-8 text-center text-sm text-muted-foreground">
-            {onlyDeleted
-              ? "No deleted accounts in trash."
-              : "No payment accounts added yet."}
-          </div>
+          renderTabEmptyState("accounts")
         ) : (
           <div className="bg-card border border-border rounded-md overflow-hidden">
             <div className="overflow-x-auto">
@@ -411,11 +498,7 @@ export default function AccountsPage() {
         (isTransfersLoading ? (
           <InlineLoader text="Loading internal transfers..." />
         ) : transfers.length === 0 ? (
-          <div className="bg-card border border-border rounded-md p-8 text-center text-sm text-muted-foreground">
-            {onlyDeleted
-              ? "No deleted transfers in trash."
-              : "No internal transfers recorded yet."}
-          </div>
+          renderTabEmptyState("transfers")
         ) : (
           <div className="bg-card border border-border rounded-md overflow-hidden">
             <div className="overflow-x-auto">
@@ -560,11 +643,7 @@ export default function AccountsPage() {
         (isChargesLoading ? (
           <InlineLoader text="Loading account charges..." />
         ) : charges.length === 0 ? (
-          <div className="bg-card border border-border rounded-md p-8 text-center text-sm text-muted-foreground">
-            {onlyDeleted
-              ? "No deleted charges in trash."
-              : "No standalone account charges recorded yet."}
-          </div>
+          renderTabEmptyState("charges")
         ) : (
           <div className="bg-card border border-border rounded-md overflow-hidden">
             <div className="overflow-x-auto">

@@ -1099,6 +1099,19 @@ export function buildPendingApprovalRequestEmail(params: {
   const badgeTextColor = isDeposit ? "#046c4e" : "#a15c07";
   const typeLabel = isDeposit ? "Deposit Request" : "Return Request";
   const isSelfCashierRequest = params.requesterRole === "CASHIER";
+  const isAdminRequest = params.requesterRole === "ADMIN";
+
+  const roleGuidance = isSelfCashierRequest
+    ? "Note: This request was submitted by a Cashier for themselves and cannot be self-approved."
+    : isAdminRequest
+      ? isDeposit
+        ? "Note: This deposit was submitted by an Admin for themselves and cannot be self-approved while an active Cashier is present."
+        : params.recipientRole === "CASHIER"
+          ? "Action Required: An Admin submitted this return request for Cashier disbursement. Please approve and mark paid once funds are sent."
+          : "Logged as pending Cashier payout disbursement."
+      : params.recipientRole === "CASHIER"
+        ? "Please verify the payment details and approve or reject this request from the dashboard."
+        : "Sent to active Cashiers and Admin so pending requests can be verified or disbursed without delay.";
 
   const detailRows: Array<{ label: string; value: string; mono?: boolean }> = [
     {
@@ -1158,12 +1171,6 @@ export function buildPendingApprovalRequestEmail(params: {
                 </tr>`,
     )
     .join("");
-
-  const roleGuidance = isSelfCashierRequest
-    ? "Note: This request was submitted by a Cashier for themselves and cannot be self-approved."
-    : params.recipientRole === "CASHIER"
-      ? "Please verify the payment details and approve or reject this request from the dashboard."
-      : "Sent to active Cashiers and Admin so pending requests can be verified without delay.";
 
   const html = `<!DOCTYPE html>
 <html lang="en">

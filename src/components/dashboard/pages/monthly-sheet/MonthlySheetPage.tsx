@@ -1,6 +1,8 @@
 "use client";
 
+import { SearchInput } from "@/components/dashboard/search-bar";
 import AppSelect from "@/components/shared/AppSelect";
+import EmptyState from "@/components/shared/EmptyState";
 import InlineLoader from "@/components/shared/InlineLoader";
 import LedgerStatCard from "@/components/shared/LedgerStatCard";
 import PageHeader from "@/components/shared/PageHeader";
@@ -26,10 +28,9 @@ import {
   Pencil,
   PiggyBank,
   Plus,
-  Search,
+  SearchX,
   Target,
   Wallet,
-  X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -283,26 +284,12 @@ export default function MonthlySheetPage() {
       <div className="bg-card border border-border rounded-md p-3.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           {/* Quick Member Search */}
-          <div className="relative w-full sm:w-56">
-            <Search className="w-3.5 h-3.5 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={memberSearch}
-              onChange={(e) => setMemberSearch(e.target.value)}
-              placeholder="Filter member..."
-              className="w-full h-9 pl-8 pr-8 rounded border border-input bg-card text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/15 focus:border-primary"
-            />
-            {memberSearch && (
-              <button
-                type="button"
-                onClick={() => setMemberSearch("")}
-                aria-label="Clear member filter"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={memberSearch}
+            onChange={setMemberSearch}
+            placeholder="Filter member..."
+            className="w-full sm:w-56"
+          />
 
           <div className="flex items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">
@@ -357,35 +344,31 @@ export default function MonthlySheetPage() {
       {isLoading ? (
         <InlineLoader text="Loading monthly savings register..." />
       ) : !matrix || matrix.rows.length === 0 ? (
-        <div className="bg-card border border-border rounded-md p-10 text-center space-y-2.5">
-          <p className="text-sm font-medium text-foreground">
-            No members found for {isSingleYear ? year : "all years"}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Add members or record approved deposits to populate the yearly
-            savings sheet.
-          </p>
-          <div className="pt-1">
+        <EmptyState
+          icon={<PiggyBank className="w-5 h-5" />}
+          title={`No ledger data for ${isSingleYear ? year : "all years"}`}
+          description="Add members or record approved deposits to populate the yearly member-by-month savings register."
+          actionNode={
             <Link
               href="/dashboard/deposits?action=new"
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded border border-primary bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded border border-primary bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Add First Deposit
             </Link>
-          </div>
-        </div>
+          }
+        />
       ) : filteredRows.length === 0 ? (
-        <div className="bg-card border border-border rounded-md p-8 text-center text-sm text-muted-foreground">
-          No members match &ldquo;{memberSearch}&rdquo;.{" "}
-          <button
-            type="button"
-            onClick={() => setMemberSearch("")}
-            className="text-primary font-medium underline hover:text-brand-dark cursor-pointer"
-          >
-            Clear filter
-          </button>
-        </div>
+        <EmptyState
+          tone="search"
+          icon={<SearchX className="w-5 h-5" />}
+          title={`No members match "${memberSearch}"`}
+          description="No member in this register matches your search query."
+          action={{
+            label: "Clear Search",
+            onClick: () => setMemberSearch(""),
+          }}
+        />
       ) : (
         <div className="bg-card border border-border rounded-md overflow-hidden">
           <div className="overflow-x-auto">

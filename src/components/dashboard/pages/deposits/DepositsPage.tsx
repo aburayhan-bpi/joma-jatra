@@ -4,6 +4,7 @@ import { Pagination } from "@/components/dashboard/pagination";
 import { SearchBar } from "@/components/dashboard/search-bar";
 import AppSelect from "@/components/shared/AppSelect";
 import ConfirmModal from "@/components/shared/ConfirmModal";
+import EmptyState from "@/components/shared/EmptyState";
 import InlineLoader from "@/components/shared/InlineLoader";
 import PageHeader from "@/components/shared/PageHeader";
 import ProofPreviewModal, {
@@ -25,6 +26,7 @@ import {
   TransactionStatus,
 } from "@/types/backend";
 import { IDeposit } from "@/types/global";
+import { evaluateDepositReviewPermission } from "@/utils/custodyPolicy";
 import { formatDate } from "@/utils/formatDate";
 import {
   formatMonthLabel,
@@ -37,8 +39,10 @@ import {
   CheckSquare,
   Eye,
   Pencil,
+  PiggyBank,
   Plus,
   RotateCcw,
+  SearchX,
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
@@ -56,6 +60,7 @@ import ReviewDepositModal from "./ReviewDepositModal";
 export default function DepositsPage() {
   const user = useAppSelector(selectCurrentUser);
   const isAdmin = user?.role === "ADMIN";
+  const hasActiveCashier = Boolean(user?.hasActiveCashier);
 
   const searchParams = useSearchParams();
   const setParams = useSetParamsForPagination();
@@ -250,11 +255,48 @@ export default function DepositsPage() {
       {isLoading ? (
         <InlineLoader text="Loading deposits..." />
       ) : deposits.length === 0 ? (
-        <div className="bg-card border border-border rounded-md p-8 text-center text-sm text-muted-foreground">
-          {onlyDeleted
-            ? "No deleted deposits in trash."
-            : "No deposits match your filters."}
-        </div>
+        onlyDeleted ? (
+          <EmptyState
+            tone="trash"
+            icon={<Trash2 className="w-5 h-5" />}
+            title="Trash is empty"
+            description="No deleted deposit records found. Any soft-deleted deposit will appear here for Admin recovery."
+          />
+        ) : search || month || status || paymentMethod || paymentAccountId ? (
+          <EmptyState
+            tone="search"
+            icon={<SearchX className="w-5 h-5" />}
+            title="No deposits match your filters"
+            description="No deposit records matched your current search or filter selection. Reset filters to view all entries."
+            action={{
+              label: "Clear All Filters",
+              onClick: () =>
+                setParams({
+                  status: null,
+                  month: null,
+                  paymentMethod: null,
+                  paymentAccountId: null,
+                  search: null,
+                  page: 1,
+                }),
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={<PiggyBank className="w-5 h-5" />}
+            title="No deposits recorded yet"
+            description="Submit a deposit request or record a member's contribution to start building the savings ledger."
+            action={{
+              label: "Add Deposit",
+              variant: "primary",
+              icon: <Plus className="w-3.5 h-3.5" />,
+              onClick: () => {
+                setEditingDeposit(null);
+                setFormOpen(true);
+              },
+            }}
+          />
+        )
       ) : (
         <div className="bg-card border border-border rounded-md overflow-hidden">
           <div className="overflow-x-auto">
@@ -276,10 +318,18 @@ export default function DepositsPage() {
                   const isOwn = depMemberId === user?.id;
 
                   // Strict RBAC action flags matching backend guards
+                  const reviewPermission = user
+                    ? evaluateDepositReviewPermission({
+                        actorRole: user.role,
+                        actorId: user.id,
+                        targetMemberId: depMemberId || "",
+                        hasActiveCashier,
+                      })
+                    : { allowed: false };
                   const canReview =
                     !onlyDeleted &&
                     dep.status === "PENDING" &&
-                    (isAdmin || (user?.role === "CASHIER" && !isOwn));
+                    reviewPermission.allowed;
                   const canEdit =
                     !onlyDeleted &&
                     (isAdmin || (isOwn && dep.status === "PENDING"));
@@ -379,6 +429,14 @@ export default function DepositsPage() {
                           dep.status === "PENDING" && (
                             <p className="text-[10px] text-gold-dark mt-0.5">
                               Awaiting Admin
+                            </p>
+                          )}
+                        {isAdmin &&
+                          isOwn &&
+                          hasActiveCashier &&
+                          dep.status === "PENDING" && (
+                            <p className="text-[10px] text-gold-dark mt-0.5">
+                              Awaiting Cashier
                             </p>
                           )}
                       </td>

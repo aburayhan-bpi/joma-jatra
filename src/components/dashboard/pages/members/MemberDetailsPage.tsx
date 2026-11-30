@@ -4,6 +4,7 @@ import { Pagination } from "@/components/dashboard/pagination";
 import { SearchBar } from "@/components/dashboard/search-bar";
 import AppSelect from "@/components/shared/AppSelect";
 import BackButton from "@/components/shared/BackButton";
+import EmptyState from "@/components/shared/EmptyState";
 import InlineLoader from "@/components/shared/InlineLoader";
 import LedgerStatCard from "@/components/shared/LedgerStatCard";
 import ProofPreviewModal, {
@@ -33,9 +34,11 @@ import {
   Download,
   Eye,
   FileSpreadsheet,
+  FileText,
   HandCoins,
   HeartHandshake,
   PiggyBank,
+  SearchX,
   Wallet,
 } from "lucide-react";
 import Image from "next/image";
@@ -119,9 +122,12 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
     return (
       <div className="space-y-4">
         <BackButton href="/dashboard/members" label="Back to Members" />
-        <div className="bg-card border border-border rounded-md p-6 text-sm text-muted-foreground">
-          Member not found.
-        </div>
+        <EmptyState
+          tone="search"
+          icon={<SearchX className="w-5 h-5" />}
+          title="Member not found"
+          description="This member record could not be found or may no longer exist."
+        />
       </div>
     );
   }
@@ -344,9 +350,31 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
       {isAuditLoading ? (
         <InlineLoader text="Loading audit trail..." />
       ) : entries.length === 0 ? (
-        <div className="bg-card border border-border rounded-md p-8 text-center text-sm text-muted-foreground">
-          No audit trail events recorded yet.
-        </div>
+        search || category || status || month ? (
+          <EmptyState
+            tone="search"
+            icon={<SearchX className="w-5 h-5" />}
+            title="No audit events match your filters"
+            description="Reset your category, status, month, or search filter to inspect the complete member statement."
+            action={{
+              label: "Clear All Filters",
+              onClick: () =>
+                setParams({
+                  category: null,
+                  status: null,
+                  month: null,
+                  search: null,
+                  page: 1,
+                }),
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={<FileText className="w-5 h-5" />}
+            title="No audit trail events recorded yet"
+            description="All verified deposits, returns, pro-rata charge deductions, and account changes for this member will appear here."
+          />
+        )
       ) : (
         <div className="bg-card border border-border rounded-md overflow-hidden">
           <div className="overflow-x-auto">

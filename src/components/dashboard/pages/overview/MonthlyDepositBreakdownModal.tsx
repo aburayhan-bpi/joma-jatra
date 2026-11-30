@@ -1,6 +1,7 @@
 "use client";
 
 import CustomModal from "@/components/shared/CustomModal";
+import EmptyState from "@/components/shared/EmptyState";
 import InlineLoader from "@/components/shared/InlineLoader";
 import { useGetMonthlyMatrixQuery } from "@/redux/api/dashboard/dashboardApi";
 import { IGroupFundSummary } from "@/types/global";
@@ -205,20 +206,20 @@ export default function MonthlyDepositBreakdownModal({
         {isLoading ? (
           <InlineLoader text="Loading month-wise deposits..." />
         ) : isError ? (
-          <div className="rounded border border-border bg-muted/40 p-5 text-center text-xs text-muted-foreground">
-            Unable to load month-wise breakdown right now. Please try again.
-          </div>
+          <EmptyState
+            variant="subtle"
+            tone="trash"
+            icon={<CalendarDays className="w-5 h-5" />}
+            title="Unable to load monthly breakdown"
+            description="Something went wrong while fetching month-wise deposit groups. Please try again."
+          />
         ) : monthlyGroups.length === 0 ? (
-          <div className="rounded border border-border bg-muted/40 p-6 text-center space-y-1.5">
-            <CalendarDays className="w-5 h-5 text-muted-foreground mx-auto" />
-            <p className="text-sm font-medium text-foreground">
-              No approved deposits yet
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Verified monthly totals will appear here once deposits are
-              approved.
-            </p>
-          </div>
+          <EmptyState
+            variant="subtle"
+            icon={<CalendarDays className="w-5 h-5" />}
+            title="No approved deposits yet"
+            description="Verified monthly totals will appear here once deposits are approved."
+          />
         ) : (
           <div className="space-y-2.5">
             {monthlyGroups.length > 1 && (

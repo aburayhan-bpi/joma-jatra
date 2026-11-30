@@ -3,6 +3,7 @@
 import { Pagination } from "@/components/dashboard/pagination";
 import { SearchBar } from "@/components/dashboard/search-bar";
 import AppSelect from "@/components/shared/AppSelect";
+import EmptyState from "@/components/shared/EmptyState";
 import InlineLoader from "@/components/shared/InlineLoader";
 import PageHeader from "@/components/shared/PageHeader";
 import ProofPreviewModal, {
@@ -19,7 +20,7 @@ import {
 import { formatDateTime } from "@/utils/formatDate";
 import { formatTaka } from "@/utils/formatMoney";
 import useSetParamsForPagination from "@/utils/setParamsForPagination";
-import { Eye } from "lucide-react";
+import { Eye, History, SearchX } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -139,9 +140,30 @@ export default function ActivityLogsPage() {
       {isLoading ? (
         <InlineLoader text="Loading activity logs..." />
       ) : logs.length === 0 ? (
-        <div className="bg-card border border-border rounded-md p-8 text-center text-sm text-muted-foreground">
-          No activity logs match your filters.
-        </div>
+        entityType || action || search ? (
+          <EmptyState
+            tone="search"
+            icon={<SearchX className="w-5 h-5" />}
+            title="No activity logs match your filters"
+            description="Try clearing your search query, entity, or action filter to view full group history."
+            action={{
+              label: "Clear All Filters",
+              onClick: () =>
+                setParams({
+                  entityType: null,
+                  action: null,
+                  search: null,
+                  page: 1,
+                }),
+            }}
+          />
+        ) : (
+          <EmptyState
+            icon={<History className="w-5 h-5" />}
+            title="No activity logs recorded yet"
+            description="Every deposit, return, transfer, charge, and member update across the group is automatically logged here."
+          />
+        )
       ) : (
         <div className="bg-card border border-border rounded-md overflow-hidden">
           <div className="overflow-x-auto">

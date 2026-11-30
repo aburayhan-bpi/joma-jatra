@@ -3,6 +3,7 @@
 import { Pagination } from "@/components/dashboard/pagination";
 import { SearchBar } from "@/components/dashboard/search-bar";
 import AppSelect from "@/components/shared/AppSelect";
+import EmptyState from "@/components/shared/EmptyState";
 import InlineLoader from "@/components/shared/InlineLoader";
 import PageHeader from "@/components/shared/PageHeader";
 import StatusPill from "@/components/shared/StatusPill";
@@ -21,9 +22,11 @@ import {
   FileText,
   Pencil,
   RotateCcw,
+  SearchX,
   ShieldCheck,
   UserMinus,
   UserPlus,
+  Users,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -151,11 +154,48 @@ export default function MembersPage() {
       {isLoading ? (
         <InlineLoader text="Loading members..." />
       ) : members.length === 0 ? (
-        <div className="bg-card border border-border rounded-md p-8 text-center text-sm text-muted-foreground">
-          {tab === "former"
-            ? "No former or removed members."
-            : "No active members match your search."}
-        </div>
+        search || role ? (
+          <EmptyState
+            tone="search"
+            icon={<SearchX className="w-5 h-5" />}
+            title={
+              tab === "former"
+                ? "No former members match your filters"
+                : "No active members match your filters"
+            }
+            description="Try clearing your search (name, email, phone, or Member ID) or role filter."
+            action={{
+              label: "Clear Filters",
+              onClick: () => setParams({ role: null, search: null, page: 1 }),
+            }}
+          />
+        ) : tab === "former" ? (
+          <EmptyState
+            tone="trash"
+            icon={<UserMinus className="w-5 h-5" />}
+            title="No former or removed members"
+            description="Members who have settled, waived their balance, or been deactivated will appear here."
+          />
+        ) : (
+          <EmptyState
+            icon={<Users className="w-5 h-5" />}
+            title="No active members yet"
+            description="Add group members so they can log in, view transparent savings, and submit deposit requests."
+            action={
+              isAdmin
+                ? {
+                    label: "Add Member",
+                    variant: "primary",
+                    icon: <UserPlus className="w-3.5 h-3.5" />,
+                    onClick: () => {
+                      setEditingMember(null);
+                      setFormOpen(true);
+                    },
+                  }
+                : undefined
+            }
+          />
+        )
       ) : (
         <div className="bg-card border border-border rounded-md overflow-hidden">
           <div className="overflow-x-auto">
