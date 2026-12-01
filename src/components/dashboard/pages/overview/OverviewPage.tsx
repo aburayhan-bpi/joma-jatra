@@ -43,7 +43,6 @@ import {
   Pencil,
   PiggyBank,
   Plus,
-  RotateCcw,
   Sheet,
   ShieldCheck,
   Target,
@@ -66,7 +65,6 @@ import DonatedReserveModal from "./DonatedReserveModal";
 import FundCardInfoModal, { OverviewInfoCardKey } from "./FundCardInfoModal";
 import MonthlyDepositBreakdownModal from "./MonthlyDepositBreakdownModal";
 import PersonalGoalModal from "./PersonalGoalModal";
-import ResetTestDataModal from "./ResetTestDataModal";
 
 /**
  * Main Dashboard Overview (/dashboard)
@@ -89,7 +87,6 @@ export default function OverviewPage() {
   const [reviewDeposit, { isLoading: isReviewing }] =
     useReviewDepositMutation();
 
-  const [resetModalOpen, setResetModalOpen] = useState(false);
   const [personalGoalModalOpen, setPersonalGoalModalOpen] = useState(false);
   const [cashBreakdownOpen, setCashBreakdownOpen] = useState(false);
   const [donatedModalOpen, setDonatedModalOpen] = useState(false);
@@ -154,16 +151,6 @@ export default function OverviewPage() {
         subtitle={`Group savings ledger for ${formatMonthLabel(currentMonth.month)} • ${counts.activeMembersCount} active members`}
         actions={
           <>
-            {isAdmin && (
-              <button
-                type="button"
-                onClick={() => setResetModalOpen(true)}
-                className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-error/40 bg-error-5 text-error text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-error-20 transition-colors cursor-pointer"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Reset Test DB
-              </button>
-            )}
             <Link
               href="/dashboard/monthly-sheet"
               className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
@@ -924,14 +911,6 @@ export default function OverviewPage() {
         currentGoal={mySavings.personalMonthlyGoal || 0}
         currentMonthLabel={formatMonthLabel(currentMonth.month)}
       />
-
-      {/* Temporary Admin Test DB Reset Modal */}
-      {isAdmin && (
-        <ResetTestDataModal
-          isOpen={resetModalOpen}
-          onClose={() => setResetModalOpen(false)}
-        />
-      )}
     </div>
   );
 }

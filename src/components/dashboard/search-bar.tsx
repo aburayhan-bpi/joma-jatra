@@ -44,15 +44,24 @@ export function SearchInput({
       <Icons.Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
       <input
         ref={inputRef}
-        type="text"
+        type="search"
+        name="table-search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
         placeholder={placeholder}
         aria-label={placeholder}
+        autoComplete="off"
+        spellCheck={false}
+        autoCapitalize="none"
+        autoCorrect="off"
+        data-lpignore="true"
+        data-1p-ignore="true"
+        data-bwignore="true"
+        data-form-type="other"
         title="Press / or Ctrl+K to focus search • Esc to clear"
-        className="w-full pl-9 pr-9 h-9 rounded border border-input bg-card text-sm text-foreground placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-primary/15 focus:border-primary transition-colors"
+        className="w-full pl-9 pr-9 h-9 rounded border border-input bg-card text-sm text-foreground placeholder:text-text-secondary focus:outline-none focus:ring-2 focus:ring-primary/15 focus:border-primary transition-colors [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden"
       />
       {value ? (
         <button

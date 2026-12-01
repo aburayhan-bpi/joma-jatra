@@ -13,7 +13,9 @@ export const GET = withErrorHandler(async (req) => {
   const pagination = parsePaginationQuery(req);
   const { searchParams } = new URL(req.url);
   const trigger = searchParams.get("trigger") || undefined;
-  const onlyDeleted = searchParams.get("trash") === "1";
+  const onlyDeleted =
+    searchParams.get("onlyDeleted") === "true" ||
+    searchParams.get("trash") === "1";
 
   const { items, meta } = await listSystemBackups({
     pagination,

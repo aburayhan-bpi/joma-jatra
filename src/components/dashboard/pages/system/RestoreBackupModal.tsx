@@ -2,6 +2,7 @@
 
 import CustomButton from "@/components/shared/CustomButton";
 import CustomModal from "@/components/shared/CustomModal";
+import SecretInput from "@/components/shared/SecretInput";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   useExecuteSystemRestoreMutation,
@@ -208,8 +209,8 @@ function RestoreBackupWizard({
                 <Lock className="w-3 h-3 text-muted-foreground" />
                 Backup Passphrase (only if file is encrypted)
               </label>
-              <input
-                type="password"
+              <SecretInput
+                name="backup-passphrase"
                 placeholder="Leave blank if unencrypted"
                 value={passphrase}
                 onChange={(e) => {
@@ -235,7 +236,11 @@ function RestoreBackupWizard({
 
       {/* Step 2 — Preflight Diff Report & Confirmation */}
       {preview && (
-        <form onSubmit={handleExecuteRestore} className="space-y-4">
+        <form
+          onSubmit={handleExecuteRestore}
+          autoComplete="off"
+          className="space-y-4"
+        >
           <div className="border border-border rounded-md overflow-hidden">
             <div className="bg-muted/60 px-3.5 py-2 border-b border-border flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <span className="font-semibold text-foreground">
@@ -327,8 +332,8 @@ function RestoreBackupWizard({
                   <label className="block text-xs font-medium text-text-description">
                     Admin Login Password
                   </label>
-                  <input
-                    type="password"
+                  <SecretInput
+                    name="restore-admin-password"
                     required
                     placeholder="Current Admin password"
                     value={adminPassword}

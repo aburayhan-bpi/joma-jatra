@@ -502,6 +502,12 @@ export default function SystemManagementPage() {
               </label>
               <input
                 type="email"
+                name="offsite-backup-email"
+                autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore="true"
+                data-bwignore="true"
+                data-form-type="other"
                 placeholder={user?.email || "Defaults to active Admin email"}
                 value={backupRecipientEmail}
                 onChange={(e) => setRecipientEmailOverride(e.target.value)}

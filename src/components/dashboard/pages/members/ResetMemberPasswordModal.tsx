@@ -3,6 +3,7 @@
 import CancelSubmitButton from "@/components/shared/CancelSubmitButton";
 import CopyButton from "@/components/shared/CopyButton";
 import CustomModal from "@/components/shared/CustomModal";
+import SecretInput from "@/components/shared/SecretInput";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useResetMemberPasswordMutation } from "@/redux/api/members/membersApi";
 import { selectCurrentUser, setTokens } from "@/redux/features/user/authSlice";
@@ -90,7 +91,7 @@ function ResetMemberPasswordForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
       <div className="flex items-start gap-2.5 p-3 rounded border border-amber-200 bg-amber-50/70 text-xs text-amber-950">
         <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
         <p className="leading-relaxed">
@@ -120,8 +121,9 @@ function ResetMemberPasswordForm({
 
         <div className="relative flex items-center gap-1.5">
           <div className="relative flex-1">
-            <input
+            <SecretInput
               type={showPassword ? "text" : "password"}
+              name="member-reset-password"
               required
               minLength={6}
               maxLength={100}

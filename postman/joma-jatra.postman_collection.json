@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "JomaJatra — Pure Money Management API (v1)",
-    "description": "JomaJatra (জমা যাত্রা) — Pure Money Management MVP REST API Collection (57 endpoints). Includes Strictly 1 Active Admin & Atomic Admin Transfer, Flexible Deposits/Returns/Settlements, Multi-Account Treasury, 12-Month Yearly Matrix, Private Personal Monthly Goal, Cloudinary Proof Uploads, and IBaseResponse saved examples. Switch {{baseUrl}} to https://joma-jatra.vercel.app/api/v1 for production.",
+    "description": "JomaJatra (জমা যাত্রা) — Pure Money Management MVP REST API Collection (70 requests). Includes Strictly 1 Active Admin & Atomic Admin Transfer, Flexible Deposits/Returns/Settlements, Multi-Account Treasury, 12-Month Yearly Matrix, Private Personal Monthly Goal, Cloudinary Proof Uploads, and IBaseResponse saved examples. Switch {{baseUrl}} to https://joma-jatra.vercel.app/api/v1 for production.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -47,6 +47,14 @@
     },
     {
       "key": "chargeId",
+      "value": ""
+    },
+    {
+      "key": "backupId",
+      "value": ""
+    },
+    {
+      "key": "cronSecret",
       "value": ""
     }
   ],
@@ -2819,7 +2827,18 @@
               "status": "OK",
               "code": 200,
               "_postman_previewlanguage": "json",
-              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"System health and backup policy fetched successfully\",\n  \"data\": {\n    \"health\": {\n      \"connected\": true,\n      \"latencyMs\": 18,\n      \"dbName\": \"jomajatra\",\n      \"maskedHost\": \"***@cluster0.example.mongodb.net\",\n      \"collections\": {\n        \"users\": 4,\n        \"paymentAccounts\": 7,\n        \"deposits\": 6,\n        \"depositReturns\": 0,\n        \"accountTransfers\": 0,\n        \"accountCharges\": 0,\n        \"chargeAllocations\": 0,\n        \"monthlyTargets\": 1,\n        \"activityLogs\": 10\n      },\n      \"storage\": {\n        \"dataSizeBytes\": 65536,\n        \"storageSizeBytes\": 131072,\n        \"indexSizeBytes\": 98304\n      },\n      \"cronConfigured\": true,\n      \"smtpConfigured\": true,\n      \"checkedAt\": \"2026-12-01T06:00:00.000Z\"\n    },\n    \"policy\": {\n      \"autoBackupEnabled\": true,\n      \"retentionCount\": 14,\n      \"emailBackupOnAuto\": true,\n      \"backupRecipientEmail\": \"\",\n      \"lastAutoBackupAt\": null,\n      \"lastAutoBackupStatus\": null,\n      \"lastAutoBackupMessage\": null\n    }\n  }\n}"
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"System health and backup policy fetched successfully\",\n  \"data\": {\n    \"health\": {\n      \"connected\": true,\n      \"latencyMs\": 18,\n      \"dbName\": \"jomajatra\",\n      \"maskedHost\": \"***@cluster0.example.mongodb.net\",\n      \"collections\": {\n        \"users\": 4,\n        \"paymentAccounts\": 7,\n        \"deposits\": 6,\n        \"depositReturns\": 0,\n        \"accountTransfers\": 0,\n        \"accountCharges\": 0,\n        \"chargeAllocations\": 0,\n        \"monthlyTargets\": 1,\n        \"activityLogs\": 10\n      },\n      \"storage\": {\n        \"dataSizeBytes\": 65536,\n        \"storageSizeBytes\": 131072,\n        \"indexSizeBytes\": 98304\n      },\n      \"cronConfigured\": true,\n      \"smtpConfigured\": true,\n      \"checkedAt\": \"2026-12-01T06:00:00.000Z\"\n    },\n    \"policy\": {\n      \"autoBackupEnabled\": true,\n      \"retentionCount\": 14,\n      \"emailBackupOnAuto\": true,\n      \"backupRecipientEmail\": \"\",\n      \"lastAutoBackupAt\": null,\n      \"lastAutoBackupStatus\": null,\n      \"lastAutoBackupMessage\": null\n    }\n  }\n}",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/admin/system/overview"
+              },
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ]
             }
           ]
         },
@@ -2827,75 +2846,273 @@
           "name": "Update Auto-Backup Policy",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/admin/system/policy",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"autoBackupEnabled\": true,\n  \"retentionCount\": 14,\n  \"emailBackupOnAuto\": true,\n  \"backupRecipientEmail\": \"admin@jomajatra.app\"\n}"
             }
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/admin/system/policy",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"autoBackupEnabled\": true,\n  \"retentionCount\": 14,\n  \"emailBackupOnAuto\": true,\n  \"backupRecipientEmail\": \"admin@jomajatra.app\"\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Auto-backup policy updated successfully\",\n  \"data\": {\n    \"autoBackupEnabled\": true,\n    \"retentionCount\": 14,\n    \"emailBackupOnAuto\": true,\n    \"backupRecipientEmail\": \"admin@jomajatra.app\",\n    \"lastAutoBackupAt\": null,\n    \"lastAutoBackupStatus\": null,\n    \"lastAutoBackupMessage\": null\n  }\n}"
+            }
+          ]
         },
         {
           "name": "List Backup Snapshots (Paginated + Search)",
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/admin/system/backups?page=1&limit=10&search=&trigger="
+            "url": "{{baseUrl}}/admin/system/backups?page=1&limit=10&search=&trigger=&onlyDeleted=false"
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/admin/system/backups?page=1&limit=10&search=&trigger=&onlyDeleted=false"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"System backups fetched successfully\",\n  \"meta\": {\n    \"page\": 1,\n    \"limit\": 10,\n    \"total\": 1,\n    \"totalPages\": 1\n  },\n  \"data\": [\n    {\n      \"id\": \"6b0417a266c353cb8a822fc9\",\n      \"title\": \"Pre-Launch Snapshot\",\n      \"trigger\": \"MANUAL\",\n      \"format\": \"JOMAJATRA_BSON_EJSON_V1\",\n      \"schemaVersion\": 1,\n      \"includeCredentials\": true,\n      \"checksumSha256\": \"1d553dc16e1a7f8c23b89a45f0e2c91a44d8f20e7b1c5a98d032a7f4e91c6610\",\n      \"uncompressedBytes\": 91740,\n      \"compressedBytes\": 7120,\n      \"counts\": {\n        \"users\": 4,\n        \"paymentAccounts\": 7,\n        \"deposits\": 6,\n        \"depositReturns\": 0,\n        \"accountTransfers\": 0,\n        \"accountCharges\": 0,\n        \"chargeAllocations\": 0,\n        \"monthlyTargets\": 1,\n        \"activityLogs\": 10\n      },\n      \"note\": \"Clean verified state\",\n      \"createdBy\": {\n        \"id\": \"6b0417a266c353cb8a822fc1\",\n        \"name\": \"Admin User\",\n        \"email\": \"admin@jomajatra.app\",\n        \"role\": \"ADMIN\"\n      },\n      \"isDeleted\": false,\n      \"deletedAt\": null,\n      \"createdAt\": \"2026-12-01T08:02:00.000Z\",\n      \"updatedAt\": \"2026-12-01T08:02:00.000Z\"\n    }\n  ]\n}"
+            }
+          ]
         },
         {
           "name": "Create Manual Backup Snapshot",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/admin/system/backups",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"title\": \"Pre-Launch Snapshot\",\n  \"note\": \"Clean verified state\",\n  \"sendEmailCopy\": false\n}"
             }
           },
-          "response": []
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/admin/system/backups",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Pre-Launch Snapshot\",\n  \"note\": \"Clean verified state\",\n  \"sendEmailCopy\": false\n}"
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 201,\n  \"message\": \"System backup snapshot created successfully\",\n  \"data\": {\n    \"id\": \"6b0417a266c353cb8a822fc9\",\n    \"title\": \"Pre-Launch Snapshot\",\n    \"trigger\": \"MANUAL\",\n    \"format\": \"JOMAJATRA_BSON_EJSON_V1\",\n    \"schemaVersion\": 1,\n    \"includeCredentials\": true,\n    \"checksumSha256\": \"1d553dc16e1a7f8c23b89a45f0e2c91a44d8f20e7b1c5a98d032a7f4e91c6610\",\n    \"uncompressedBytes\": 91740,\n    \"compressedBytes\": 7120,\n    \"counts\": {\n      \"users\": 4,\n      \"paymentAccounts\": 7,\n      \"deposits\": 6,\n      \"depositReturns\": 0,\n      \"accountTransfers\": 0,\n      \"accountCharges\": 0,\n      \"chargeAllocations\": 0,\n      \"monthlyTargets\": 1,\n      \"activityLogs\": 10\n    },\n    \"note\": \"Clean verified state\",\n    \"createdBy\": {\n      \"id\": \"6b0417a266c353cb8a822fc1\",\n      \"name\": \"Admin User\",\n      \"email\": \"admin@jomajatra.app\",\n      \"role\": \"ADMIN\"\n    },\n    \"isDeleted\": false,\n    \"deletedAt\": null,\n    \"createdAt\": \"2026-12-01T08:02:00.000Z\",\n    \"updatedAt\": \"2026-12-01T08:02:00.000Z\"\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const res = pm.response.json();",
+                  "if (res?.data?.id) {",
+                  "  pm.collectionVariables.set(\"backupId\", res.data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Export Backup File (EJSON / Encrypted)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/admin/system/backups/export",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"mode\": \"live\",\n  \"includeCredentials\": true,\n  \"adminPassword\": \"AdminPass123\",\n  \"passphrase\": \"BackupLock#2026\",\n  \"compressed\": false\n}"
             }
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/admin/system/backups/export",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"mode\": \"live\",\n  \"includeCredentials\": true,\n  \"adminPassword\": \"AdminPass123\",\n  \"passphrase\": \"BackupLock#2026\",\n  \"compressed\": false\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"System backup exported successfully\",\n  \"data\": {\n    \"filename\": \"jomajatra-full-backup-2026-12-01.jjbackup.json\",\n    \"mimeType\": \"application/json; charset=utf-8\",\n    \"encoding\": \"utf8\",\n    \"content\": \"{\\\"format\\\":\\\"JOMAJATRA_ENCRYPTED_BACKUP_V1\\\",\\\"algorithm\\\":\\\"aes-256-gcm\\\",\\\"checksumSha256\\\":\\\"1d553dc1...\\\"}\",\n    \"checksumSha256\": \"1d553dc16e1a7f8c23b89a45f0e2c91a44d8f20e7b1c5a98d032a7f4e91c6610\",\n    \"isEncrypted\": true,\n    \"includeCredentials\": true,\n    \"counts\": {\n      \"users\": 4,\n      \"paymentAccounts\": 7,\n      \"deposits\": 6,\n      \"depositReturns\": 0,\n      \"accountTransfers\": 0,\n      \"accountCharges\": 0,\n      \"chargeAllocations\": 0,\n      \"monthlyTargets\": 1,\n      \"activityLogs\": 10\n    }\n  }\n}"
+            }
+          ]
         },
         {
           "name": "Dry-Run Restore Preview",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/admin/system/backups/preview",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"source\": \"snapshot\",\n  \"backupId\": \"{{backupId}}\"\n}"
             }
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/admin/system/backups/preview",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"source\": \"snapshot\",\n  \"backupId\": \"{{backupId}}\"\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Backup file verified and dry-run preview generated\",\n  \"data\": {\n    \"canRestore\": true,\n    \"format\": \"JOMAJATRA_BSON_EJSON_V1\",\n    \"schemaVersion\": 1,\n    \"exportedAt\": \"2026-12-01T08:02:00.000Z\",\n    \"exportedBy\": {\n      \"id\": \"6b0417a266c353cb8a822fc1\",\n      \"name\": \"Admin User\"\n    },\n    \"includeCredentials\": true,\n    \"wasEncrypted\": false,\n    \"checksumSha256\": \"1d553dc16e1a7f8c23b89a45f0e2c91a44d8f20e7b1c5a98d032a7f4e91c6610\",\n    \"backupCounts\": {\n      \"users\": 4,\n      \"paymentAccounts\": 7,\n      \"deposits\": 6,\n      \"depositReturns\": 0,\n      \"accountTransfers\": 0,\n      \"accountCharges\": 0,\n      \"chargeAllocations\": 0,\n      \"monthlyTargets\": 1,\n      \"activityLogs\": 10\n    },\n    \"currentCounts\": {\n      \"users\": 4,\n      \"paymentAccounts\": 7,\n      \"deposits\": 6,\n      \"depositReturns\": 0,\n      \"accountTransfers\": 0,\n      \"accountCharges\": 0,\n      \"chargeAllocations\": 0,\n      \"monthlyTargets\": 1,\n      \"activityLogs\": 10\n    },\n    \"warnings\": [],\n    \"blockingErrors\": []\n  }\n}"
+            }
+          ]
         },
         {
           "name": "Execute Atomic Database Restore",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": "{{baseUrl}}/admin/system/backups/restore",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"source\": \"snapshot\",\n  \"backupId\": \"{{backupId}}\",\n  \"adminPassword\": \"AdminPass123\",\n  \"confirmText\": \"RESTORE\",\n  \"createPreRestoreBackup\": true\n}"
             }
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/admin/system/backups/restore",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"source\": \"snapshot\",\n  \"backupId\": \"{{backupId}}\",\n  \"adminPassword\": \"AdminPass123\",\n  \"confirmText\": \"RESTORE\",\n  \"createPreRestoreBackup\": true\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Database restored atomically from verified backup\",\n  \"data\": {\n    \"restored\": true,\n    \"preRestoreBackupId\": \"6b0417a266c353cb8a822fca\",\n    \"restoredCounts\": {\n      \"users\": 4,\n      \"paymentAccounts\": 7,\n      \"deposits\": 6,\n      \"depositReturns\": 0,\n      \"accountTransfers\": 0,\n      \"accountCharges\": 0,\n      \"chargeAllocations\": 0,\n      \"monthlyTargets\": 1,\n      \"activityLogs\": 10\n    },\n    \"checksumSha256\": \"1d553dc16e1a7f8c23b89a45f0e2c91a44d8f20e7b1c5a98d032a7f4e91c6610\",\n    \"accessToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example\",\n    \"refreshToken\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.refresh\"\n  }\n}"
+            }
+          ]
         },
         {
           "name": "Soft-Delete Backup Snapshot",
@@ -2904,7 +3121,26 @@
             "header": [],
             "url": "{{baseUrl}}/admin/system/backups/{{backupId}}"
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": "{{baseUrl}}/admin/system/backups/{{backupId}}"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Backup snapshot moved to trash\",\n  \"data\": {\n    \"id\": \"6b0417a266c353cb8a822fc9\",\n    \"isDeleted\": true\n  }\n}"
+            }
+          ]
         },
         {
           "name": "Restore Deleted Snapshot from Trash",
@@ -2913,16 +3149,87 @@
             "header": [],
             "url": "{{baseUrl}}/admin/system/backups/{{backupId}}/restore"
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [],
+                "url": "{{baseUrl}}/admin/system/backups/{{backupId}}/restore"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Backup snapshot restored from trash\",\n  \"data\": {\n    \"id\": \"6b0417a266c353cb8a822fc9\",\n    \"title\": \"Pre-Launch Snapshot\",\n    \"trigger\": \"MANUAL\",\n    \"format\": \"JOMAJATRA_BSON_EJSON_V1\",\n    \"schemaVersion\": 1,\n    \"includeCredentials\": true,\n    \"checksumSha256\": \"1d553dc16e1a7f8c23b89a45f0e2c91a44d8f20e7b1c5a98d032a7f4e91c6610\",\n    \"uncompressedBytes\": 91740,\n    \"compressedBytes\": 7120,\n    \"counts\": {\n      \"users\": 4,\n      \"paymentAccounts\": 7,\n      \"deposits\": 6,\n      \"depositReturns\": 0,\n      \"accountTransfers\": 0,\n      \"accountCharges\": 0,\n      \"chargeAllocations\": 0,\n      \"monthlyTargets\": 1,\n      \"activityLogs\": 10\n    },\n    \"note\": \"Clean verified state\",\n    \"createdBy\": {\n      \"id\": \"6b0417a266c353cb8a822fc1\",\n      \"name\": \"Admin User\",\n      \"email\": \"admin@jomajatra.app\",\n      \"role\": \"ADMIN\"\n    },\n    \"isDeleted\": false,\n    \"deletedAt\": null,\n    \"createdAt\": \"2026-12-01T08:02:00.000Z\",\n    \"updatedAt\": \"2026-12-01T08:02:00.000Z\"\n  }\n}"
+            }
+          ]
         },
         {
           "name": "Run Scheduled Auto-Backup (Vercel Cron)",
           "request": {
             "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{cronSecret}}" }],
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cronSecret}}"
+              }
+            ],
             "url": "{{baseUrl}}/cron/backup"
           },
-          "response": []
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{cronSecret}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/cron/backup"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Scheduled automated backup completed successfully\",\n  \"data\": {\n    \"executed\": true,\n    \"backupId\": \"6b0417a266c353cb8a822fc9\",\n    \"checksumSha256\": \"1d553dc16e1a7f8c23b89a45f0e2c91a44d8f20e7b1c5a98d032a7f4e91c6610\"\n  }\n}"
+            },
+            {
+              "name": "200 OK (Paused)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{cronSecret}}"
+                  }
+                ],
+                "url": "{{baseUrl}}/cron/backup"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Scheduled automated backup skipped\",\n  \"data\": {\n    \"executed\": false,\n    \"reason\": \"Auto-backup is currently paused in System & Backups policy.\"\n  }\n}"
+            }
+          ]
         }
       ]
     }

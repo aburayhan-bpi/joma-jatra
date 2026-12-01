@@ -2,6 +2,7 @@
 
 import CancelSubmitButton from "@/components/shared/CancelSubmitButton";
 import CustomModal from "@/components/shared/CustomModal";
+import SecretInput from "@/components/shared/SecretInput";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useExportSystemBackupMutation } from "@/redux/api/system/systemApi";
 import { ISystemBackupRecord } from "@/types/global";
@@ -92,7 +93,7 @@ function ExportBackupForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
       <div className="flex items-start gap-2.5 p-3 rounded border border-[#cce3d8] bg-[#e9f4ef]/70 text-xs text-[#072a1f]">
         <ShieldCheck className="w-4 h-4 text-[#046c4e] shrink-0 mt-0.5" />
         <p className="leading-relaxed">
@@ -143,8 +144,8 @@ function ExportBackupForm({
           <label className="block text-xs font-medium text-text-description">
             Verify Your Admin Password (Required for Full Recovery Export)
           </label>
-          <input
-            type="password"
+          <SecretInput
+            name="export-admin-password"
             required
             placeholder="Enter your current Admin password"
             value={adminPassword}
@@ -159,8 +160,8 @@ function ExportBackupForm({
           <Lock className="w-3.5 h-3.5 text-primary" />
           Optional File Encryption Passphrase (AES-256-GCM)
         </label>
-        <input
-          type="password"
+        <SecretInput
+          name="export-encryption-passphrase"
           placeholder="Leave blank for unencrypted JSON, or min 6 chars to encrypt"
           value={passphrase}
           onChange={(e) => setPassphrase(e.target.value)}

@@ -61,6 +61,7 @@ const dashboardApi = baseApi.injectEndpoints({
         "Charges",
         "ActivityLogs",
         "User",
+        "System",
       ],
     }),
   }),
