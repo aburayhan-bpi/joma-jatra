@@ -26,6 +26,12 @@ export const createMemberSchema = z.object({
 
 export const updateMemberSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
+  email: z
+    .string()
+    .trim()
+    .email("Please enter a valid email address")
+    .transform((v) => v.toLowerCase())
+    .optional(),
   phone: z.string().trim().max(25).optional(),
   profileImage: safeImageUrlSchema.optional(),
   joinedAt: z.coerce.date().optional(),

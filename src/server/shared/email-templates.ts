@@ -1441,3 +1441,102 @@ export function buildBackupSnapshotEmail(params: {
     html,
   };
 }
+
+/* ==========================================================================
+   10. MEMBER SIGN-IN EMAIL CHANGE SECURITY NOTICE
+   ========================================================================== */
+
+export function buildMemberEmailChangedEmail(params: {
+  memberName: string;
+  oldEmail: string;
+  newEmail: string;
+  changedByName: string;
+  recipientType: "OLD" | "NEW";
+  appBaseUrl?: string;
+}): EmailTemplatePayload {
+  const resolvedBaseUrl = getAppBaseUrl(params.appBaseUrl);
+  const loginUrl = `${resolvedBaseUrl}/login`;
+  const isOldNotice = params.recipientType === "OLD";
+
+  const heading = isOldNotice
+    ? "Security Notice: Sign-In Email Changed"
+    : "Your JomaJatra Sign-In Email Was Updated";
+
+  const intro = isOldNotice
+    ? `Hi ${escapeHtml(params.memberName)}, <strong style="color:#072a1f;">${escapeHtml(params.changedByName)}</strong> changed the sign-in email for your JomaJatra account. All previous active sessions were signed out for your security.`
+    : `Hi ${escapeHtml(params.memberName)}, <strong style="color:#072a1f;">${escapeHtml(params.changedByName)}</strong> updated your JomaJatra sign-in email to this address. Use this new email for future logins and password resets.`;
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  ${FONT_LINK}
+</head>
+<body style="margin:0;padding:0;background:#f2f6f3;font-family:${FONT_STACK};color:#072a1f;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f6f3;padding:32px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #d7e5dd;border-top:3px solid ${isOldNotice ? "#b45309" : "#046c4e"};border-radius:5px;overflow:hidden;">
+          <tr>
+            <td style="padding:20px 26px;border-bottom:1px solid #e6efe9;background:#ffffff;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td>${renderLogoImg(34, resolvedBaseUrl)}</td>
+                  <td align="right" valign="middle" style="font-size:11px;font-weight:600;color:#557066;text-transform:uppercase;letter-spacing:0.6px;">
+                    ${isOldNotice ? "Security Alert" : "Email Updated"}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 26px;">
+              <h1 style="margin:0 0 8px 0;font-size:19px;font-weight:700;color:#072a1f;">
+                ${heading}
+              </h1>
+              <p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;color:#335247;">
+                ${intro}
+              </p>
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6faf7;border:1px solid #cfe0d7;border-radius:4px;margin-bottom:20px;">
+                <tr>
+                  <td style="padding:12px 16px;border-bottom:1px solid #e1ece6;">
+                    <div style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.7px;color:#557066;">Previous Email</div>
+                    <div style="font-family:${MONO_STACK};font-size:13px;color:#557066;margin-top:3px;">${formatPlainEmailHtml(params.oldEmail)}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;">
+                    <div style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.7px;color:#557066;">New Sign-In Email</div>
+                    <div style="font-family:${MONO_STACK};font-size:14px;font-weight:700;color:#046c4e;margin-top:3px;">${formatPlainEmailHtml(params.newEmail)}</div>
+                  </td>
+                </tr>
+              </table>
+
+              <div style="margin-bottom:18px;">
+                <a href="${escapeHtml(loginUrl)}" style="display:inline-block;padding:11px 22px;background:#046c4e;color:#ffffff;font-size:13px;font-weight:600;text-decoration:none;border-radius:4px;">
+                  Sign In Now &rarr;
+                </a>
+              </div>
+
+              <p style="margin:0;font-size:12px;line-height:1.55;color:#64748b;">
+                ${isOldNotice ? "If you did not expect this email change, please contact your group Admin immediately." : "Your financial ledger history and account balance remain unchanged."}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return {
+    subject: isOldNotice
+      ? "JomaJatra Security Alert — Sign-In Email Changed"
+      : "JomaJatra — Your Sign-In Email Has Been Updated",
+    text: `Hi ${params.memberName},\n\n${params.changedByName} updated your JomaJatra sign-in email.\nPrevious Email: ${params.oldEmail}\nNew Sign-In Email: ${params.newEmail}\n\nSign in here: ${loginUrl}`,
+    html,
+  };
+}

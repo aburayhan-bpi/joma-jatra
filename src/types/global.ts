@@ -229,10 +229,19 @@ export interface ICreateMemberPayload {
 export interface IUpdateMemberPayload {
   id: string;
   name?: string;
+  email?: string;
   phone?: string;
   profileImage?: string;
   joinedAt?: string;
 }
+
+export interface IUpdateMemberResult extends IMember {
+  selfUpdated?: boolean;
+  accessToken?: string;
+  refreshToken?: string;
+}
+
+export type IUpdateMemberResponse = IBaseResponse<IUpdateMemberResult>;
 
 export interface IChangeMemberRolePayload {
   id: string;

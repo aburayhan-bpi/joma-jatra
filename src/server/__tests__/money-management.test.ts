@@ -7,6 +7,7 @@ import {
   createMemberSchema,
   deactivateMemberSchema,
   resetMemberPasswordSchema,
+  updateMemberSchema,
 } from "../modules/members/member.validation";
 import {
   buildBackupEnvelope,
@@ -34,6 +35,7 @@ import {
   buildAdminPasswordResetEmail,
   buildBackupSnapshotEmail,
   buildChargeAllocationEmail,
+  buildMemberEmailChangedEmail,
   buildPendingApprovalRequestEmail,
   buildReturnReceiptEmail,
   makeReceiptRef,
@@ -59,7 +61,10 @@ import {
   resolveDepositCreationPolicy,
   resolveReturnCreationPolicy,
 } from "../../utils/custodyPolicy";
-import { computeExcelColumnWidths } from "../../utils/exportStatements";
+import {
+  computeExcelColumnWidths,
+  wrapTextToLines,
+} from "../../utils/exportStatements";
 
 describe("Accounting Reconciliation & Account Balance Math", () => {
   it("computes single account balance accurately across deposits, returns, transfers, and charges", () => {
@@ -611,6 +616,24 @@ describe("Domain Zod Validations", () => {
     expect(cols[1].wch).toBeGreaterThanOrEqual(13);
     // Bangla + emoji summary gets wider allowance than pure ASCII char count
     expect(cols[2].wch).toBeGreaterThanOrEqual(19);
+
+    // Long 80-char summary expands column cleanly past old 54-char cap
+    const longCols = computeExcelColumnWidths(
+      [
+        ["SL.", "Summary"],
+        [1, "Nabil Khan updated deposit (2026-12) from BDT 20 to BDT 500 with full note text"],
+      ],
+      0,
+    );
+    expect(longCols[1].wch).toBeGreaterThanOrEqual(80);
+
+    // Word + grapheme wrapping preserves full text across lines with zero "..." truncation
+    const sampleSummary =
+      "Nabil Khan updated deposit (2026-12) from ৳20 to ৳500 (December advance deposit for first time)";
+    const wrapped = wrapTextToLines(sampleSummary, 28, (s) => s.length);
+    expect(wrapped.length).toBeGreaterThan(2);
+    expect(wrapped.join(" ")).toBe(sampleSummary);
+    expect(wrapped.join(" ")).not.toContain("...");
   });
 
   it("enforces Option A2 Strict Cashier Custody & Admin/Cashier Maker-Checker rules across deposits and returns", () => {
@@ -931,5 +954,39 @@ describe("Domain Zod Validations", () => {
     });
     expect(backupMail.subject).toContain("Backup Snapshot");
     expect(backupMail.html).toContain(plain.checksumSha256);
+
+    // 7. Admin member email update validation & security alert templates
+    const parsedEmailUpdate = updateMemberSchema.safeParse({
+      name: "Karim",
+      email: "  Karim.New@JomaJatra.App ",
+    });
+    expect(parsedEmailUpdate.success).toBe(true);
+    if (parsedEmailUpdate.success) {
+      expect(parsedEmailUpdate.data.email).toBe("karim.new@jomajatra.app");
+    }
+    expect(
+      updateMemberSchema.safeParse({ email: "not-an-email" }).success,
+    ).toBe(false);
+
+    const oldMailNotice = buildMemberEmailChangedEmail({
+      memberName: "Karim",
+      oldEmail: "old@jomajatra.app",
+      newEmail: "new@jomajatra.app",
+      changedByName: "Abu Rayhan",
+      recipientType: "OLD",
+    });
+    expect(oldMailNotice.subject).toContain("Security Alert");
+    expect(oldMailNotice.text).toContain("new@jomajatra.app");
+
+    const newMailNotice = buildMemberEmailChangedEmail({
+      memberName: "Karim",
+      oldEmail: "old@jomajatra.app",
+      newEmail: "new@jomajatra.app",
+      changedByName: "Abu Rayhan",
+      recipientType: "NEW",
+    });
+    expect(newMailNotice.subject).toContain("Updated");
+    expect(newMailNotice.text).toContain("old@jomajatra.app");
+    expect(newMailNotice.html).toContain("Email Updated");
   });
 });

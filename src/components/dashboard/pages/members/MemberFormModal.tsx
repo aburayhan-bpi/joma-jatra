@@ -3,13 +3,21 @@
 import AppSelect from "@/components/shared/AppSelect";
 import CancelSubmitButton from "@/components/shared/CancelSubmitButton";
 import CustomModal from "@/components/shared/CustomModal";
+import SecretInput from "@/components/shared/SecretInput";
 import {
   useCreateMemberMutation,
   useUpdateMemberMutation,
 } from "@/redux/api/members/membersApi";
+import {
+  selectCurrentUser,
+  setTokens,
+  setUser,
+} from "@/redux/features/user/authSlice";
+import { useAppDispatch, useAppSelector } from "@/redux/hooks";
 import { UserRole } from "@/types/backend";
 import { IMember } from "@/types/global";
 import { getApiErrorMessage, toDateInputValue } from "@/utils/formatMoney";
+import { Info } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -24,6 +32,8 @@ function MemberForm({
   editingMember,
 }: Omit<MemberFormModalProps, "isOpen">) {
   const isEditing = Boolean(editingMember);
+  const currentUser = useAppSelector(selectCurrentUser);
+  const dispatch = useAppDispatch();
 
   const [createMember, { isLoading: isCreating }] = useCreateMemberMutation();
   const [updateMember, { isLoading: isUpdating }] = useUpdateMemberMutation();
@@ -37,6 +47,14 @@ function MemberForm({
     toDateInputValue(editingMember?.joinedAt),
   );
 
+  const normalizedEmail = email.trim().toLowerCase();
+  const emailChanged = Boolean(
+    isEditing &&
+      editingMember &&
+      normalizedEmail &&
+      normalizedEmail !== editingMember.email.toLowerCase(),
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -45,28 +63,54 @@ function MemberForm({
       return;
     }
 
+    if (!normalizedEmail) {
+      toast.error("Email is required");
+      return;
+    }
+
     try {
       if (isEditing && editingMember) {
-        await updateMember({
+        const res = await updateMember({
           id: editingMember.id,
           name: name.trim(),
+          email: emailChanged ? normalizedEmail : undefined,
           // Send empty string explicitly so clearing phone persists
           phone: phone.trim(),
           joinedAt,
         }).unwrap();
-        toast.success("Member details updated");
-      } else {
-        if (!email.trim()) {
-          toast.error("Email is required");
-          return;
+
+        if (res.data?.selfUpdated && res.data.accessToken) {
+          dispatch(
+            setTokens({
+              accessToken: res.data.accessToken,
+              refreshToken: res.data.refreshToken,
+            }),
+          );
+          if (currentUser) {
+            dispatch(
+              setUser({
+                ...currentUser,
+                name: res.data.name,
+                email: res.data.email,
+                phone: res.data.phone,
+              }),
+            );
+          }
         }
+
+        toast.success(
+          emailChanged
+            ? "Member profile & sign-in email updated"
+            : "Member details updated",
+        );
+      } else {
         if (password.length < 6) {
           toast.error("Initial password must be at least 6 characters");
           return;
         }
         await createMember({
           name: name.trim(),
-          email: email.trim().toLowerCase(),
+          email: normalizedEmail,
           phone: phone.trim() || undefined,
           password,
           role,
@@ -82,7 +126,7 @@ function MemberForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
       <div className="space-y-1.5">
         <label className="block text-xs font-medium text-text-description">
           Full Name
@@ -103,13 +147,23 @@ function MemberForm({
         </label>
         <input
           type="email"
+          name="member-email-address"
+          autoComplete="off"
           required
-          disabled={isEditing}
           placeholder="member@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="w-full h-9 px-3 rounded border border-input bg-card text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:opacity-60"
+          className="w-full h-9 px-3 rounded border border-input bg-card text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/15"
         />
+        {emailChanged && (
+          <p className="flex items-start gap-1.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5 leading-relaxed">
+            <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700" />
+            <span>
+              Changing email revokes active login sessions and emails a security
+              notice to both the old and new addresses.
+            </span>
+          </p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -146,8 +200,8 @@ function MemberForm({
             <label className="block text-xs font-medium text-text-description">
               Temporary Password
             </label>
-            <input
-              type="password"
+            <SecretInput
+              name="new-member-password"
               required
               minLength={6}
               placeholder="Min 6 characters"

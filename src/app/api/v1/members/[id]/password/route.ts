@@ -1,4 +1,4 @@
-import { sendResponse } from "@/server/core/api-response";
+import { sendResponse, setAuthCookies } from "@/server/core/api-response";
 import { requireAuth } from "@/server/core/auth-guard";
 import { withErrorHandler } from "@/server/core/route-handler";
 import { resetMemberPasswordByAdmin } from "@/server/modules/members/member.service";
@@ -22,21 +22,7 @@ export const PATCH = withErrorHandler<{ id: string }>(async (req, context) => {
   });
 
   if (data.selfUpdated && data.accessToken && data.refreshToken) {
-    const isProd = process.env.NODE_ENV === "production";
-    response.cookies.set("accessToken", data.accessToken, {
-      httpOnly: false,
-      secure: isProd,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24,
-    });
-    response.cookies.set("refreshToken", data.refreshToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 30,
-    });
+    setAuthCookies(response, data.accessToken, data.refreshToken);
   }
 
   return response;

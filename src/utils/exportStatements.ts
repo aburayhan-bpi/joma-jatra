@@ -23,6 +23,7 @@ interface PdfTextOptions {
   color?: [number, number, number];
   maxWidth?: number;
   align?: "left" | "right";
+  lineHeight?: number;
 }
 
 interface ExportTimeMeta {
@@ -138,32 +139,65 @@ function splitGraphemes(text: string): string[] {
 }
 
 /**
- * Truncates text with "..." to fit within `maxWidth` points using the caller's
- * measurement function.
+ * Wraps normalized text into multiple lines that each fit within `maxWidth`
+ * without ever chopping characters with "...". Splits on spaces first and falls
+ * back to grapheme-cluster splitting only when a single token exceeds `maxWidth`.
  */
-function fitTextToWidth(
+export function wrapTextToLines(
   text: string,
   maxWidth: number | undefined,
   measure: (candidate: string) => number,
-): string {
+): string[] {
   const normalized = text.replace(/\s+/g, " ").trim();
-  if (!normalized || !maxWidth || measure(normalized) <= maxWidth) {
-    return normalized;
+  if (!normalized) return [];
+  if (!maxWidth || maxWidth <= 0 || measure(normalized) <= maxWidth) {
+    return [normalized];
   }
 
-  const graphemes = splitGraphemes(normalized);
-  let low = 0;
-  let high = graphemes.length;
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2);
-    const candidate = `${graphemes.slice(0, mid).join("").trimEnd()}...`;
+  const lines: string[] = [];
+  let currentLine = "";
+
+  const pushWrappedToken = (token: string) => {
+    const graphemes = splitGraphemes(token);
+    let chunk = "";
+    for (const g of graphemes) {
+      const nextChunk = `${chunk}${g}`;
+      if (chunk && measure(nextChunk) > maxWidth) {
+        lines.push(chunk);
+        chunk = g;
+      } else {
+        chunk = nextChunk;
+      }
+    }
+    if (chunk) {
+      currentLine = chunk;
+    }
+  };
+
+  for (const word of normalized.split(" ")) {
+    const candidate = currentLine ? `${currentLine} ${word}` : word;
     if (measure(candidate) <= maxWidth) {
-      low = mid;
+      currentLine = candidate;
+      continue;
+    }
+
+    if (currentLine) {
+      lines.push(currentLine);
+      currentLine = "";
+    }
+
+    if (measure(word) <= maxWidth) {
+      currentLine = word;
     } else {
-      high = mid - 1;
+      pushWrappedToken(word);
     }
   }
-  return `${graphemes.slice(0, low).join("").trimEnd()}...`;
+
+  if (currentLine) {
+    lines.push(currentLine);
+  }
+
+  return lines.length > 0 ? lines : [normalized];
 }
 
 /**
@@ -184,6 +218,8 @@ async function waitForDocumentFonts() {
  * Creates a hybrid PDF text renderer: ASCII/Latin-1 stays crisp vector text,
  * while Unicode scripts (Bangla, ৳, color emojis) are shaped by the browser's
  * font engine at 4x resolution so conjuncts, vowel signs, and emojis never break.
+ * When `maxWidth` is provided, long text wraps cleanly onto additional lines
+ * instead of truncating with "...".
  */
 function createPdfTextDrawer(doc: jsPDF) {
   const canvas =
@@ -196,29 +232,52 @@ function createPdfTextDrawer(doc: jsPDF) {
       : "sans-serif";
   const scale = 4;
 
-  return (
+  const measureTextWidth = (
+    text: string,
+    fontSize: number,
+    bold: boolean,
+  ): number => {
+    if (isWinAnsiSafe(text) || !canvas || !ctx) {
+      doc.setFont("helvetica", bold ? "bold" : "normal");
+      doc.setFontSize(fontSize);
+      return doc.getTextWidth(text);
+    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.font = `${bold ? "600" : "400"} ${fontSize}px ${resolvedFontFamily}`;
+    return ctx.measureText(text).width;
+  };
+
+  const getWrappedLines = (
     rawText: string,
+    maxWidth: number | undefined,
+    fontSize: number,
+    bold = false,
+  ): string[] => {
+    const normalized = rawText.replace(/\s+/g, " ").trim();
+    if (!normalized) return [];
+    return wrapTextToLines(normalized, maxWidth, (s) =>
+      measureTextWidth(s, fontSize, bold),
+    );
+  };
+
+  const drawSingleLine = (
+    line: string,
     x: number,
     y: number,
     {
       fontSize,
       bold = false,
       color = INK_BODY,
-      maxWidth,
       align = "left",
-    }: PdfTextOptions,
+    }: Omit<PdfTextOptions, "maxWidth" | "lineHeight">,
   ) => {
-    const normalized = rawText.replace(/\s+/g, " ").trim();
-    if (!normalized) return;
+    if (!line) return;
 
-    if (isWinAnsiSafe(normalized) || !canvas || !ctx) {
+    if (isWinAnsiSafe(line) || !canvas || !ctx) {
       doc.setFont("helvetica", bold ? "bold" : "normal");
       doc.setFontSize(fontSize);
       doc.setTextColor(color[0], color[1], color[2]);
-      const fitted = fitTextToWidth(normalized, maxWidth, (s) =>
-        doc.getTextWidth(s),
-      );
-      doc.text(fitted, x, y, align === "right" ? { align: "right" } : undefined);
+      doc.text(line, x, y, align === "right" ? { align: "right" } : undefined);
       return;
     }
 
@@ -226,12 +285,7 @@ function createPdfTextDrawer(doc: jsPDF) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.font = fontSpec;
 
-    const fitted = fitTextToWidth(
-      normalized,
-      maxWidth,
-      (s) => ctx.measureText(s).width,
-    );
-    const metrics = ctx.measureText(fitted);
+    const metrics = ctx.measureText(line);
     const textWidth = Math.max(
       metrics.width,
       metrics.actualBoundingBoxRight || 0,
@@ -248,7 +302,7 @@ function createPdfTextDrawer(doc: jsPDF) {
     ctx.font = fontSpec;
     ctx.fillStyle = `rgb(${color[0]}, ${color[1]}, ${color[2]})`;
     ctx.textBaseline = "alphabetic";
-    ctx.fillText(fitted, 0, baselineOffset);
+    ctx.fillText(line, 0, baselineOffset);
 
     const drawX = align === "right" ? x - widthPt : x;
     doc.addImage(
@@ -260,6 +314,32 @@ function createPdfTextDrawer(doc: jsPDF) {
       boxHeight,
     );
   };
+
+  const drawText = (
+    rawText: string,
+    x: number,
+    y: number,
+    options: PdfTextOptions,
+  ) => {
+    const lines = getWrappedLines(
+      rawText,
+      options.maxWidth,
+      options.fontSize,
+      options.bold,
+    );
+    if (lines.length === 0) return 0;
+
+    const lineStep = options.lineHeight ?? options.fontSize * 1.32;
+    lines.forEach((line, index) => {
+      drawSingleLine(line, x, y + index * lineStep, options);
+    });
+    return lines.length;
+  };
+
+  return Object.assign(drawText, {
+    measureWidth: measureTextWidth,
+    getWrappedLines,
+  });
 }
 
 type DrawTextFn = ReturnType<typeof createPdfTextDrawer>;
@@ -355,11 +435,20 @@ function drawFourColumnSummaryStrip(
       fontSize: 7,
       color: item.accent ? INK_EMERALD : INK_MUTED,
     });
+    // Shrink large monetary totals gently instead of wrapping or truncating digits
+    let valueFontSize = 10.5;
+    const maxValWidth = colW - 18;
+    while (
+      valueFontSize > 7.5 &&
+      drawText.measureWidth(item.value, valueFontSize, Boolean(item.accent)) >
+        maxValWidth
+    ) {
+      valueFontSize -= 0.5;
+    }
     drawText(item.value, cellX + 10, topY + 30.5, {
-      fontSize: 10.5,
+      fontSize: valueFontSize,
       bold: Boolean(item.accent),
       color: item.accent ? INK_EMERALD : INK_DARK,
-      maxWidth: colW - 18,
     });
   });
 }
@@ -399,16 +488,12 @@ function drawRunningFooters(
 }
 
 /**
- * Estimates visual spreadsheet display width for a single cell value, giving
- * wider allowance to non-ASCII scripts (Bangla, ৳, emojis) so Excel never truncates text.
+ * Estimates single-line visual spreadsheet width, giving wider allowance to
+ * non-ASCII scripts (Bangla, ৳, emojis) so Excel columns fit without clipping.
  */
-function estimateExcelCellWidth(cell: unknown): number {
-  if (cell === null || cell === undefined) return 0;
-  const text = String(cell);
-  if (!text) return 0;
-
+function estimateSingleExcelLineWidth(line: string): number {
   let width = 0;
-  for (const ch of splitGraphemes(text)) {
+  for (const ch of splitGraphemes(line)) {
     const code = ch.codePointAt(0) ?? 0;
     if (code >= 0x1f000) {
       width += 2.2;
@@ -423,6 +508,36 @@ function estimateExcelCellWidth(cell: unknown): number {
 }
 
 /**
+ * Estimates visual spreadsheet display width across any newlines in a cell.
+ */
+function estimateExcelCellWidth(cell: unknown): number {
+  if (cell === null || cell === undefined) return 0;
+  const text = String(cell);
+  if (!text) return 0;
+
+  return text
+    .split(/\r?\n/)
+    .reduce((max, line) => Math.max(max, estimateSingleExcelLineWidth(line)), 0);
+}
+
+/**
+ * Soft-wraps unusually long text cells with line breaks only when needed so
+ * Excel/LibreOffice/Google Sheets display the entire summary safely.
+ */
+function wrapLongExcelText(text: string, maxCharsPerLine = 95): string {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (!normalized || estimateSingleExcelLineWidth(normalized) <= maxCharsPerLine) {
+    return normalized;
+  }
+
+  return wrapTextToLines(
+    normalized,
+    maxCharsPerLine,
+    estimateSingleExcelLineWidth,
+  ).join("\n");
+}
+
+/**
  * Computes auto-fitted Excel column widths (`{ wch }[]`) from table rows starting at
  * `startRowIndex` so top merged banner titles do not over-stretch Column A.
  */
@@ -430,7 +545,7 @@ export function computeExcelColumnWidths(
   aoa: unknown[][],
   startRowIndex = 0,
   minWidth = 10,
-  maxWidth = 54,
+  maxWidth = 105,
 ): Array<{ wch: number }> {
   const tableRows = aoa.slice(startRowIndex);
   const colCount = tableRows.reduce((max, row) => Math.max(max, row.length), 0);
@@ -449,8 +564,8 @@ export function computeExcelColumnWidths(
 }
 
 /**
- * Builds an Excel worksheet with merged top banner rows, auto-fitted column widths,
- * and optional frozen header rows.
+ * Builds an Excel worksheet with merged top banner rows, auto-fitted column
+ * widths, and proportional row heights for multi-line cells.
  */
 function buildAutoSizedWorksheet(
   aoa: unknown[][],
@@ -458,8 +573,24 @@ function buildAutoSizedWorksheet(
   colCount: number,
   mergedBannerRows: number[],
 ): XLSX.WorkSheet {
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws["!cols"] = computeExcelColumnWidths(aoa, headerRowIndex);
+  const preparedAoa = aoa.map((row, rowIndex) =>
+    rowIndex < headerRowIndex
+      ? row
+      : row.map((cell) =>
+          typeof cell === "string" ? wrapLongExcelText(cell, 95) : cell,
+        ),
+  );
+
+  const ws = XLSX.utils.aoa_to_sheet(preparedAoa);
+  ws["!cols"] = computeExcelColumnWidths(preparedAoa, headerRowIndex);
+  ws["!rows"] = preparedAoa.map((row) => {
+    const maxLines = row.reduce<number>((max, cell) => {
+      if (typeof cell !== "string" || !cell.includes("\n")) return max;
+      return Math.max(max, cell.split("\n").length);
+    }, 1);
+    return maxLines > 1 ? { hpt: maxLines * 16 + 6 } : {};
+  });
+
   if (colCount > 1 && mergedBannerRows.length > 0) {
     ws["!merges"] = mergedBannerRows.map((r) => ({
       s: { r, c: 0 },
@@ -670,7 +801,14 @@ export async function exportMonthlyMatrixPdf(
   y += 19;
 
   for (const row of matrix.rows) {
-    if (y + 20 > maxContentBottom) {
+    const nameLines = drawText.getWrappedLines(row.name, 170, 8.5, false);
+    const rowLineHeight = 11.5;
+    const rowHeight = Math.max(
+      19,
+      nameLines.length <= 1 ? 19 : nameLines.length * rowLineHeight + 8,
+    );
+
+    if (y + rowHeight > maxContentBottom) {
       doc.addPage();
       y = 42;
       drawMemberHeader(y);
@@ -682,6 +820,7 @@ export async function exportMonthlyMatrixPdf(
       fontSize: 8.5,
       color: INK_DARK,
       maxWidth: 170,
+      lineHeight: rowLineHeight,
     });
     drawText(row.role, marginX + 185, textY, { fontSize: 8, color: INK_BODY });
     drawText(row.status, marginX + 260, textY, {
@@ -716,8 +855,8 @@ export async function exportMonthlyMatrixPdf(
 
     doc.setDrawColor(230, 236, 233);
     doc.setLineWidth(0.45);
-    doc.line(marginX, y + 19, marginX + contentWidth, y + 19);
-    y += 19;
+    doc.line(marginX, y + rowHeight, marginX + contentWidth, y + rowHeight);
+    y += rowHeight;
   }
 
   // Monthly collection breakdown section
@@ -915,52 +1054,57 @@ export async function exportMemberAuditPdf(
   });
 
   // Two-column restrained metadata block (lightweight normal text, zero pills)
-  let y = 92;
-  drawText("ACCOUNT HOLDER", marginX, y, { fontSize: 7, color: INK_MUTED });
-  drawText("STATEMENT DETAILS", rightEdge, y, {
+  let leftY = 92;
+  let rightY = 92;
+  drawText("ACCOUNT HOLDER", marginX, leftY, { fontSize: 7, color: INK_MUTED });
+  drawText("STATEMENT DETAILS", rightEdge, rightY, {
     fontSize: 7,
     color: INK_MUTED,
     align: "right",
   });
 
-  y += 12.5;
-  drawText(`${member.name}  —  ${member.role}`, marginX, y, {
+  leftY += 12.5;
+  rightY += 12.5;
+  const nameLineCount = drawText(`${member.name}  —  ${member.role}`, marginX, leftY, {
     fontSize: 9.5,
     color: INK_DARK,
     maxWidth: 320,
+    lineHeight: 12,
   });
-  drawText("Currency: BDT (Tk)", rightEdge, y, {
+  drawText("Currency: BDT (Tk)", rightEdge, rightY, {
     fontSize: 8,
     color: INK_BODY,
     align: "right",
   });
 
-  y += 11.5;
-  drawText(
+  leftY += Math.max(1, nameLineCount) * 12;
+  rightY += 11.5;
+  const contactLineCount = drawText(
     `${member.email}${member.phone ? `  •  ${member.phone}` : ""}`,
     marginX,
-    y,
-    { fontSize: 8, color: INK_MUTED, maxWidth: 320 },
+    leftY,
+    { fontSize: 8, color: INK_MUTED, maxWidth: 320, lineHeight: 11 },
   );
-  drawText(`Status: ${member.status}`, rightEdge, y, {
+  drawText(`Status: ${member.status}`, rightEdge, rightY, {
     fontSize: 8,
     color: INK_BODY,
     align: "right",
   });
 
-  y += 11.5;
-  drawText(`Joined: ${formatDate(member.joinedAt)}`, marginX, y, {
+  leftY += Math.max(1, contactLineCount) * 11;
+  rightY += 11.5;
+  drawText(`Joined: ${formatDate(member.joinedAt)}`, marginX, leftY, {
     fontSize: 8,
     color: INK_MUTED,
   });
-  drawText(`Entries Shown: ${entries.length}`, rightEdge, y, {
+  drawText(`Entries Shown: ${entries.length}`, rightEdge, rightY, {
     fontSize: 8,
     color: INK_BODY,
     align: "right",
   });
 
   // Unified hairline-divided 4-column financial summary strip
-  y += 14;
+  let y = Math.max(leftY, rightY) + 14;
   drawFourColumnSummaryStrip(doc, drawText, marginX, y, contentWidth, [
     {
       label: "TOTAL SAVED",
@@ -1018,7 +1162,22 @@ export async function exportMemberAuditPdf(
   y += 19;
 
   for (const e of entries) {
-    if (y + 19 > maxContentBottom) {
+    const summaryMaxWidth = 220;
+    const summaryLineHeight = 11.5;
+    const summaryLines = drawText.getWrappedLines(
+      e.summary,
+      summaryMaxWidth,
+      8.5,
+      false,
+    );
+    const rowHeight = Math.max(
+      19,
+      summaryLines.length <= 1
+        ? 19
+        : summaryLines.length * summaryLineHeight + 8,
+    );
+
+    if (y + rowHeight > maxContentBottom) {
       doc.addPage();
       y = 42;
       drawAuditHeader(y);
@@ -1061,7 +1220,8 @@ export async function exportMemberAuditPdf(
     drawText(e.summary, marginX + 142, textY, {
       fontSize: 8.5,
       color: INK_DARK,
-      maxWidth: 215,
+      maxWidth: summaryMaxWidth,
+      lineHeight: summaryLineHeight,
     });
     drawText(amtText, marginX + 432, textY, {
       fontSize: 8.5,
@@ -1076,8 +1236,8 @@ export async function exportMemberAuditPdf(
 
     doc.setDrawColor(230, 236, 233);
     doc.setLineWidth(0.45);
-    doc.line(marginX, y + 19, rightEdge, y + 19);
-    y += 19;
+    doc.line(marginX, y + rowHeight, rightEdge, y + rowHeight);
+    y += rowHeight;
   }
 
   drawRunningFooters(doc, drawText, marginX, pageWidth, 812, meta.timestampText);

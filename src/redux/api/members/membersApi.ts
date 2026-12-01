@@ -11,6 +11,7 @@ import {
   IResetMemberPasswordPayload,
   IResetMemberPasswordResponse,
   IUpdateMemberPayload,
+  IUpdateMemberResponse,
 } from "@/types/global";
 import baseApi from "../baseApi";
 
@@ -45,7 +46,7 @@ const membersApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["Members", "User", "Dashboard", "ActivityLogs"],
     }),
-    updateMember: builder.mutation<IMemberResponse, IUpdateMemberPayload>({
+    updateMember: builder.mutation<IUpdateMemberResponse, IUpdateMemberPayload>({
       query: ({ id, ...body }) => ({
         url: `/members/${id}`,
         method: "PATCH",

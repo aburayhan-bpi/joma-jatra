@@ -870,7 +870,7 @@
             "url": "{{baseUrl}}/members/{{memberId}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Rahim Uddin\",\n  \"phone\": \"01711111112\"\n}"
+              "raw": "{\n  \"name\": \"Rahim Uddin\",\n  \"email\": \"rahim@jomajatra.app\",\n  \"phone\": \"01711111112\"\n}"
             }
           },
           "response": [
@@ -887,7 +887,7 @@
                 "url": "{{baseUrl}}/members/{{memberId}}",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"name\": \"Rahim Uddin\",\n  \"phone\": \"01711111112\"\n}"
+                  "raw": "{\n  \"name\": \"Rahim Uddin\",\n  \"email\": \"rahim@jomajatra.app\",\n  \"phone\": \"01711111112\"\n}"
                 }
               },
               "status": "OK",

@@ -31,3 +31,28 @@ export function sendResponse<T = null>({
 
   return NextResponse.json(payload, { status: statusCode });
 }
+
+/**
+ * Sets standard access and refresh token cookies on an auth-issuing response.
+ */
+export function setAuthCookies(
+  response: NextResponse,
+  accessToken: string,
+  refreshToken: string,
+) {
+  const isProd = process.env.NODE_ENV === "production";
+  response.cookies.set("accessToken", accessToken, {
+    httpOnly: false,
+    secure: isProd,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24,
+  });
+  response.cookies.set("refreshToken", refreshToken, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 30,
+  });
+}

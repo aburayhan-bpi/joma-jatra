@@ -24,6 +24,7 @@ import {
 import { safeSendEmail } from "../../shared/email";
 import {
   buildAdminPasswordResetEmail,
+  buildMemberEmailChangedEmail,
   buildReturnReceiptEmail,
   buildRoleChangedEmail,
   buildWelcomeMemberEmail,
@@ -238,10 +239,12 @@ export async function updateMember(
   memberId: string,
   input: {
     name?: string;
+    email?: string;
     phone?: string;
     profileImage?: string;
     joinedAt?: Date;
   },
+  appBaseUrl?: string,
 ) {
   await connectDB();
 
@@ -250,8 +253,27 @@ export async function updateMember(
     throw notFound("Member not found");
   }
 
+  const normalizedNextEmail = input.email?.trim().toLowerCase();
+  const previousEmail = user.email;
+  const emailChanged = Boolean(
+    normalizedNextEmail && normalizedNextEmail !== previousEmail.toLowerCase(),
+  );
+
+  if (emailChanged && normalizedNextEmail) {
+    const duplicate = await UserModel.findOne({
+      email: normalizedNextEmail,
+      _id: { $ne: user._id },
+    })
+      .select("_id")
+      .lean();
+    if (duplicate) {
+      throw conflict("A member with this email address already exists");
+    }
+  }
+
   const before = {
     name: user.name,
+    email: previousEmail,
     phone: user.phone,
     joinedAt: user.joinedAt,
   };
@@ -263,6 +285,16 @@ export async function updateMember(
     user.joinedAt = resolveTransactionDate(input.joinedAt);
   }
 
+  if (emailChanged && normalizedNextEmail) {
+    user.email = normalizedNextEmail;
+    // Clear pending OTP resets and revoke active JWTs tied to the old email
+    user.resetOtp = null;
+    user.resetOtpExpires = null;
+    user.resetOtpAttempts = 0;
+    user.resetTokenId = null;
+    user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+  }
+
   await user.save();
 
   await logActivity({
@@ -270,11 +302,14 @@ export async function updateMember(
     entityId: user._id,
     targetMemberId: user._id,
     action: "UPDATED",
-    summary: `${actor.name} updated profile details of ${user.name}`,
+    summary: emailChanged
+      ? `${actor.name} updated email (${previousEmail} -> ${user.email}) and profile of ${user.name}`
+      : `${actor.name} updated profile details of ${user.name}`,
     changes: {
       before,
       after: {
         name: user.name,
+        email: user.email,
         phone: user.phone,
         joinedAt: user.joinedAt,
       },
@@ -282,7 +317,51 @@ export async function updateMember(
     performedBy: actor.id,
   });
 
-  return getMemberDetails(memberId);
+  if (emailChanged) {
+    await Promise.all([
+      safeSendEmail({
+        to: previousEmail,
+        ...buildMemberEmailChangedEmail({
+          memberName: user.name,
+          oldEmail: previousEmail,
+          newEmail: user.email,
+          changedByName: actor.name,
+          recipientType: "OLD",
+          appBaseUrl,
+        }),
+      }),
+      safeSendEmail({
+        to: user.email,
+        ...buildMemberEmailChangedEmail({
+          memberName: user.name,
+          oldEmail: previousEmail,
+          newEmail: user.email,
+          changedByName: actor.name,
+          recipientType: "NEW",
+          appBaseUrl,
+        }),
+      }),
+    ]);
+  }
+
+  const details = await getMemberDetails(memberId);
+
+  if (emailChanged && user._id.toString() === actor.id) {
+    const payload = {
+      userId: user._id.toString(),
+      email: user.email,
+      role: user.role,
+      tokenVersion: user.tokenVersion,
+    };
+    return {
+      ...details,
+      selfUpdated: true,
+      accessToken: signAccessToken(payload),
+      refreshToken: signRefreshToken(payload),
+    };
+  }
+
+  return details;
 }
 
 /**
