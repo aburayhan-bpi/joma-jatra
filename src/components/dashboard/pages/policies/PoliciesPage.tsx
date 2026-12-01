@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   FileText,
   HandCoins,
+  KeyRound,
   Landmark,
   Mail,
   Scale,
@@ -23,6 +24,7 @@ const SECTION_LINKS = [
   { id: "safety-rules", label: "৫. সুরক্ষা নিয়ম" },
   { id: "approval-rules", label: "৬. ডিপোজিট ও রিটার্ন অ্যাপ্রুভাল" },
   { id: "transparency", label: "৭. অডিট ও ইমেইল" },
+  { id: "account-security", label: "৮. অ্যাকাউন্ট ও ইমেইল" },
 ];
 
 /**
@@ -688,7 +690,7 @@ export default function PoliciesPage() {
             </p>
             <p className="text-muted-foreground">
               যেকোনো মেম্বারের প্রোফাইলে <em>Charges &amp; Fees</em> ফিল্টার ও
-              Excel/PDF স্টেটমেন্ট ডাউনলোড করুন।
+              পূর্ণাঙ্গ বিবরণসহ (কাটছাঁট ছাড়া) Excel/PDF স্টেটমেন্ট ডাউনলোড করুন।
             </p>
           </Link>
 
@@ -700,6 +702,57 @@ export default function PoliciesPage() {
             <p className="text-muted-foreground">
               চার্জ, ট্রান্সফার ফি বা পেআউট সম্পন্ন হওয়ার সাথে সাথেই বিস্তারিত
               রিসিট আপনার ইমেইলে পৌঁছে যায়।
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 8: Account Security, Email & Password Policies */}
+      <section
+        id="account-security"
+        className="bg-card border border-border rounded-md p-5 space-y-4 scroll-mt-4"
+      >
+        <div className="flex items-start gap-2.5">
+          <div className="w-8 h-8 rounded border bg-[#e9f4ef] text-[#046c4e] border-[#cce3d8] flex items-center justify-center shrink-0">
+            <KeyRound className="w-4 h-4" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-foreground">
+              ৮. অ্যাকাউন্ট নিরাপত্তা, লগইন ইমেইল ও পাসওয়ার্ড নীতি
+            </h2>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              মেম্বারের লগইন ইমেইল পরিবর্তন বা পাসওয়ার্ড রিসেট করলে কীভাবে
+              হিসাব ও অ্যাকাউন্ট নিরাপদ থাকে:
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+          <div className="p-4 rounded border border-border bg-muted/35 space-y-1.5">
+            <p className="font-semibold text-foreground">
+              লগইন ইমেইল পরিবর্তন (Admin-নিয়ন্ত্রিত)
+            </p>
+            <p className="text-muted-foreground leading-relaxed">
+              নিরাপত্তার স্বার্থে মেম্বাররা প্রোফাইল থেকে নিজেরা সরাসরি ইমেইল
+              বদলাতে পারেন না। বানান ভুল হলে বা ইমেইল বন্ধ হয়ে গেলে{" "}
+              <strong>Admin</strong> <em>Members → Edit</em> থেকে নতুন ইমেইল
+              বসিয়ে দেবেন — এতে পুরোনো সব জমা/রিটার্ন ও ব্যালেন্স অক্ষুণ্ণ থাকে,
+              সব পুরোনো সেশন সাথে সাথে সাইন-আউট হয় এবং{" "}
+              <strong>পুরোনো ও নতুন উভয় ইমেইলে সিকিউরিটি নোটিশ</strong> যায়।
+            </p>
+          </div>
+
+          <div className="p-4 rounded border border-border bg-muted/35 space-y-1.5">
+            <p className="font-semibold text-foreground">
+              পাসওয়ার্ড ভুলে গেলে বা Admin রিসেট করলে
+            </p>
+            <p className="text-muted-foreground leading-relaxed">
+              আপনি লগইন পেজ থেকে{" "}
+              <strong className="text-foreground">Forgot Password (OTP)</strong>{" "}
+              দিয়ে নিজেই পাসওয়ার্ড রিসেট করতে পারবেন, অথবা প্রয়োজনে{" "}
+              <strong>Admin</strong> নতুন/অস্থায়ী পাসওয়ার্ড সেট করে ইমেইলে
+              পাঠিয়ে দিতে পারবেন। পাসওয়ার্ড বদলালেই নিরাপত্তার জন্য আগের সব
+              সেশন সাথে সাথে রিভোক হয়ে যায়।
             </p>
           </div>
         </div>

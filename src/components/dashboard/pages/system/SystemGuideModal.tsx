@@ -233,6 +233,17 @@ export default function SystemGuideModal({
                         ক্লিক করে নতুন পাসওয়ার্ড দিন
                       </td>
                     </tr>
+                    <tr>
+                      <td className="px-3.5 py-2 font-medium text-foreground">
+                        কোনো সদস্যের লগইন ইমেইল ভুল বা বদলালে
+                      </td>
+                      <td className="px-3.5 py-2 text-muted-foreground">
+                        <strong>Members</strong> পেজে ওই ইউজারের{" "}
+                        <strong className="text-foreground">Edit (পেন্সিল)</strong>{" "}
+                        থেকে নতুন ইমেইল দিন (সব সেশন রিভোক হবে ও পুরোনো-নতুন দুই
+                        ইমেইলেই নোটিশ যাবে)
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
