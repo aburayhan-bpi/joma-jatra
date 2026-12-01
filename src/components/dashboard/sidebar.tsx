@@ -11,6 +11,7 @@ import {
   Landmark,
   LayoutDashboard,
   PiggyBank,
+  ServerCog,
   Sheet,
   UserCircle,
   Users,
@@ -37,6 +38,7 @@ const iconMap: Record<SidebarNavItem["icon"], React.ReactNode> = {
   Landmark: <Landmark className="w-[17px] h-[17px] shrink-0" />,
   History: <History className="w-[17px] h-[17px] shrink-0" />,
   BookOpen: <BookOpen className="w-[17px] h-[17px] shrink-0" />,
+  ServerCog: <ServerCog className="w-[17px] h-[17px] shrink-0" />,
   UserCircle: <UserCircle className="w-[17px] h-[17px] shrink-0" />,
 };
 

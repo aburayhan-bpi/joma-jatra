@@ -20,6 +20,7 @@ import { formatTaka, getApiErrorMessage } from "@/utils/formatMoney";
 import useSetParamsForPagination from "@/utils/setParamsForPagination";
 import {
   FileText,
+  KeyRound,
   Pencil,
   RotateCcw,
   SearchX,
@@ -36,6 +37,7 @@ import { toast } from "sonner";
 import ChangeRoleModal from "./ChangeRoleModal";
 import DeactivateMemberModal from "./DeactivateMemberModal";
 import MemberFormModal from "./MemberFormModal";
+import ResetMemberPasswordModal from "./ResetMemberPasswordModal";
 
 /**
  * Members Directory Page (/dashboard/members)
@@ -71,6 +73,8 @@ export default function MembersPage() {
   const [editingMember, setEditingMember] = useState<IMember | null>(null);
   const [closingMember, setClosingMember] = useState<IMember | null>(null);
   const [roleModalMember, setRoleModalMember] = useState<IMember | null>(null);
+  const [passwordModalMember, setPasswordModalMember] =
+    useState<IMember | null>(null);
 
   const members = membersRes?.data || [];
   const meta = membersRes?.meta;
@@ -329,6 +333,15 @@ export default function MembersPage() {
                                 <Pencil className="w-3.5 h-3.5" />
                               </button>
 
+                              <button
+                                type="button"
+                                onClick={() => setPasswordModalMember(member)}
+                                className="p-1.5 rounded text-muted-foreground hover:text-primary hover:bg-muted cursor-pointer"
+                                title="Reset user password"
+                              >
+                                <KeyRound className="w-3.5 h-3.5" />
+                              </button>
+
                               {/* Admin can change other active members' role (Member / Cashier / Transfer Admin) */}
                               {!isSelf && (
                                 <button
@@ -405,6 +418,11 @@ export default function MembersPage() {
       <ChangeRoleModal
         member={roleModalMember}
         onClose={() => setRoleModalMember(null)}
+      />
+
+      <ResetMemberPasswordModal
+        member={passwordModalMember}
+        onClose={() => setPasswordModalMember(null)}
       />
     </div>
   );

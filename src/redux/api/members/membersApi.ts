@@ -8,6 +8,8 @@ import {
   IMemberResponse,
   IMembersQuery,
   IMembersResponse,
+  IResetMemberPasswordPayload,
+  IResetMemberPasswordResponse,
   IUpdateMemberPayload,
 } from "@/types/global";
 import baseApi from "../baseApi";
@@ -101,6 +103,17 @@ const membersApi = baseApi.injectEndpoints({
         "ActivityLogs",
       ],
     }),
+    resetMemberPassword: builder.mutation<
+      IResetMemberPasswordResponse,
+      IResetMemberPasswordPayload
+    >({
+      query: ({ id, ...body }) => ({
+        url: `/members/${id}/password`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["Members", "ActivityLogs", "User"],
+    }),
   }),
 });
 
@@ -114,4 +127,5 @@ export const {
   useChangeMemberRoleMutation,
   useDeactivateMemberMutation,
   useRestoreMemberMutation,
+  useResetMemberPasswordMutation,
 } = membersApi;

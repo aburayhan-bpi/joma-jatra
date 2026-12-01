@@ -1,11 +1,18 @@
 import nodemailer from "nodemailer";
 import { serverEnv } from "../core/env";
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer | string;
+  contentType?: string;
+}
+
 export interface SendEmailOptions {
   to: string;
   subject: string;
   html: string;
   text?: string;
+  attachments?: EmailAttachment[];
 }
 
 let cachedTransporter: nodemailer.Transporter | null = null;
@@ -56,6 +63,7 @@ export async function sendEmail(options: SendEmailOptions): Promise<boolean> {
     subject: options.subject,
     html: options.html,
     text: options.text,
+    attachments: options.attachments,
   });
 
   return true;

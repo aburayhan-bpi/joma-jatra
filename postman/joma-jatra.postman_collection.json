@@ -1163,6 +1163,52 @@
           ]
         },
         {
+          "name": "Reset User Password (Admin Only)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/members/{{memberId}}/password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"newPassword\": \"TempPass#2026\",\n  \"mustChangePassword\": true,\n  \"notifyByEmail\": true\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/members/{{memberId}}/password",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"newPassword\": \"TempPass#2026\",\n  \"mustChangePassword\": true,\n  \"notifyByEmail\": true\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Member password updated successfully\",\n  \"data\": {\n    \"updated\": true,\n    \"selfUpdated\": false,\n    \"memberId\": \"6b0417a266c353cb8a822fc1\",\n    \"emailSent\": true\n  }\n}"
+            }
+          ]
+        },
+        {
           "name": "Get Member Full Audit Trail (URL Paginated + Proof URLs)",
           "request": {
             "method": "GET",
@@ -2754,6 +2800,129 @@
               "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Test database cleaned successfully\",\n  \"data\": {\n    \"deposits\": 4,\n    \"returns\": 1,\n    \"transfers\": 1,\n    \"charges\": 1,\n    \"chargeAllocations\": 4,\n    \"monthlyTargets\": 1,\n    \"paymentAccounts\": 2,\n    \"activityLogs\": 10,\n    \"members\": 0\n  }\n}"
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "10. System Management & Backups (Admin Only)",
+      "item": [
+        {
+          "name": "Get System Health & Auto-Backup Policy",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/admin/system/overview"
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"System health and backup policy fetched successfully\",\n  \"data\": {\n    \"health\": {\n      \"connected\": true,\n      \"latencyMs\": 18,\n      \"dbName\": \"jomajatra\",\n      \"maskedHost\": \"***@cluster0.example.mongodb.net\",\n      \"collections\": {\n        \"users\": 4,\n        \"paymentAccounts\": 7,\n        \"deposits\": 6,\n        \"depositReturns\": 0,\n        \"accountTransfers\": 0,\n        \"accountCharges\": 0,\n        \"chargeAllocations\": 0,\n        \"monthlyTargets\": 1,\n        \"activityLogs\": 10\n      },\n      \"storage\": {\n        \"dataSizeBytes\": 65536,\n        \"storageSizeBytes\": 131072,\n        \"indexSizeBytes\": 98304\n      },\n      \"cronConfigured\": true,\n      \"smtpConfigured\": true,\n      \"checkedAt\": \"2026-12-01T06:00:00.000Z\"\n    },\n    \"policy\": {\n      \"autoBackupEnabled\": true,\n      \"retentionCount\": 14,\n      \"emailBackupOnAuto\": true,\n      \"backupRecipientEmail\": \"\",\n      \"lastAutoBackupAt\": null,\n      \"lastAutoBackupStatus\": null,\n      \"lastAutoBackupMessage\": null\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Auto-Backup Policy",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/admin/system/policy",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"autoBackupEnabled\": true,\n  \"retentionCount\": 14,\n  \"emailBackupOnAuto\": true,\n  \"backupRecipientEmail\": \"admin@jomajatra.app\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Backup Snapshots (Paginated + Search)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/admin/system/backups?page=1&limit=10&search=&trigger="
+          },
+          "response": []
+        },
+        {
+          "name": "Create Manual Backup Snapshot",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/admin/system/backups",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Pre-Launch Snapshot\",\n  \"note\": \"Clean verified state\",\n  \"sendEmailCopy\": false\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Export Backup File (EJSON / Encrypted)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/admin/system/backups/export",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mode\": \"live\",\n  \"includeCredentials\": true,\n  \"adminPassword\": \"AdminPass123\",\n  \"passphrase\": \"BackupLock#2026\",\n  \"compressed\": false\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Dry-Run Restore Preview",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/admin/system/backups/preview",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"snapshot\",\n  \"backupId\": \"{{backupId}}\"\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Execute Atomic Database Restore",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{baseUrl}}/admin/system/backups/restore",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"snapshot\",\n  \"backupId\": \"{{backupId}}\",\n  \"adminPassword\": \"AdminPass123\",\n  \"confirmText\": \"RESTORE\",\n  \"createPreRestoreBackup\": true\n}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Soft-Delete Backup Snapshot",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/admin/system/backups/{{backupId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Restore Deleted Snapshot from Trash",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/admin/system/backups/{{backupId}}/restore"
+          },
+          "response": []
+        },
+        {
+          "name": "Run Scheduled Auto-Backup (Vercel Cron)",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{cronSecret}}" }],
+            "url": "{{baseUrl}}/cron/backup"
+          },
+          "response": []
         }
       ]
     }

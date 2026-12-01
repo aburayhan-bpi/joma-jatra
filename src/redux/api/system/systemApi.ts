@@ -1,0 +1,128 @@
+import {
+  ICreateSystemBackupPayload,
+  IExecuteRestorePayload,
+  IExecuteRestoreResponse,
+  IExportSystemBackupPayload,
+  IExportSystemBackupResponse,
+  IPreviewRestorePayload,
+  IPreviewRestoreResponse,
+  ISoftDeleteResponse,
+  ISystemBackupResponse,
+  ISystemBackupsQuery,
+  ISystemBackupsResponse,
+  ISystemOverviewResponse,
+  ISystemPolicyResponse,
+  IUpdateSystemPolicyPayload,
+} from "@/types/global";
+import baseApi from "../baseApi";
+
+const systemApi = baseApi.injectEndpoints({
+  endpoints: (builder) => ({
+    getSystemOverview: builder.query<ISystemOverviewResponse, void>({
+      query: () => "/admin/system/overview",
+      providesTags: ["System"],
+    }),
+    updateBackupPolicy: builder.mutation<
+      ISystemPolicyResponse,
+      IUpdateSystemPolicyPayload
+    >({
+      query: (body) => ({
+        url: "/admin/system/policy",
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["System", "ActivityLogs"],
+    }),
+    getSystemBackups: builder.query<
+      ISystemBackupsResponse,
+      ISystemBackupsQuery | void
+    >({
+      query: (params) => ({
+        url: "/admin/system/backups",
+        params: params || undefined,
+      }),
+      providesTags: ["System"],
+    }),
+    createSystemBackup: builder.mutation<
+      ISystemBackupResponse,
+      ICreateSystemBackupPayload
+    >({
+      query: (body) => ({
+        url: "/admin/system/backups",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["System", "ActivityLogs"],
+    }),
+    exportSystemBackup: builder.mutation<
+      IExportSystemBackupResponse,
+      IExportSystemBackupPayload
+    >({
+      query: (body) => ({
+        url: "/admin/system/backups/export",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["ActivityLogs"],
+    }),
+    previewSystemRestore: builder.mutation<
+      IPreviewRestoreResponse,
+      IPreviewRestorePayload
+    >({
+      query: (body) => ({
+        url: "/admin/system/backups/preview",
+        method: "POST",
+        body,
+      }),
+    }),
+    executeSystemRestore: builder.mutation<
+      IExecuteRestoreResponse,
+      IExecuteRestorePayload
+    >({
+      query: (body) => ({
+        url: "/admin/system/backups/restore",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: [
+        "System",
+        "User",
+        "Members",
+        "PaymentAccounts",
+        "MonthlyTargets",
+        "Deposits",
+        "Returns",
+        "Transfers",
+        "Charges",
+        "ActivityLogs",
+        "Dashboard",
+      ],
+    }),
+    deleteSystemBackup: builder.mutation<ISoftDeleteResponse, string>({
+      query: (id) => ({
+        url: `/admin/system/backups/${id}`,
+        method: "DELETE",
+      }),
+      invalidatesTags: ["System", "ActivityLogs"],
+    }),
+    restoreSystemBackupRecord: builder.mutation<ISystemBackupResponse, string>({
+      query: (id) => ({
+        url: `/admin/system/backups/${id}/restore`,
+        method: "PATCH",
+      }),
+      invalidatesTags: ["System", "ActivityLogs"],
+    }),
+  }),
+});
+
+export const {
+  useGetSystemOverviewQuery,
+  useUpdateBackupPolicyMutation,
+  useGetSystemBackupsQuery,
+  useCreateSystemBackupMutation,
+  useExportSystemBackupMutation,
+  usePreviewSystemRestoreMutation,
+  useExecuteSystemRestoreMutation,
+  useDeleteSystemBackupMutation,
+  useRestoreSystemBackupRecordMutation,
+} = systemApi;

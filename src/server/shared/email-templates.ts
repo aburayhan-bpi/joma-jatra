@@ -1261,3 +1261,183 @@ export function buildPendingApprovalRequestEmail(params: {
     html,
   };
 }
+
+/* ==========================================================================
+   8. ADMIN PASSWORD RESET NOTICE (Sent when Admin assigns a new password)
+   ========================================================================== */
+
+export function buildAdminPasswordResetEmail(params: {
+  memberName: string;
+  email: string;
+  newPassword: string;
+  mustChangePassword: boolean;
+  resetByName: string;
+  appBaseUrl?: string;
+}): EmailTemplatePayload {
+  const resolvedBaseUrl = getAppBaseUrl(params.appBaseUrl);
+  const loginUrl = `${resolvedBaseUrl}/login`;
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  ${FONT_LINK}
+</head>
+<body style="margin:0;padding:0;background:#f2f6f3;font-family:${FONT_STACK};color:#072a1f;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f6f3;padding:32px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #d7e5dd;border-top:3px solid #046c4e;border-radius:5px;overflow:hidden;">
+          <tr>
+            <td style="padding:20px 26px;border-bottom:1px solid #e6efe9;background:#ffffff;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td>${renderLogoImg(34, resolvedBaseUrl)}</td>
+                  <td align="right" valign="middle" style="font-size:11px;font-weight:600;color:#557066;text-transform:uppercase;letter-spacing:0.6px;">
+                    Password Reset
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 26px;">
+              <h1 style="margin:0 0 8px 0;font-size:19px;font-weight:700;color:#072a1f;">
+                Your password was updated by Admin
+              </h1>
+              <p style="margin:0 0 18px 0;font-size:14px;line-height:1.6;color:#335247;">
+                Hi ${escapeHtml(params.memberName)}, <strong style="color:#072a1f;">${escapeHtml(params.resetByName)}</strong> has set a new password for your JomaJatra account. All previous active sessions have been signed out for security.
+              </p>
+
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6faf7;border:1px solid #cfe0d7;border-radius:4px;margin-bottom:20px;">
+                <tr>
+                  <td style="padding:12px 16px;border-bottom:1px solid #e1ece6;">
+                    <div style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.7px;color:#557066;">Sign-in Email</div>
+                    <div style="font-family:${MONO_STACK};font-size:13px;font-weight:600;color:#072a1f;margin-top:3px;">${formatPlainEmailHtml(params.email)}</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:12px 16px;">
+                    <div style="font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.7px;color:#557066;">${params.mustChangePassword ? "Temporary Password" : "New Password"}</div>
+                    <div style="font-family:${MONO_STACK};font-size:16px;font-weight:700;color:#046c4e;margin-top:3px;letter-spacing:0.4px;">${escapeHtml(params.newPassword)}</div>
+                  </td>
+                </tr>
+              </table>
+
+              <div style="margin-bottom:18px;">
+                <a href="${escapeHtml(loginUrl)}" style="display:inline-block;padding:11px 22px;background:#046c4e;color:#ffffff;font-size:13px;font-weight:600;text-decoration:none;border-radius:4px;">
+                  Sign In Now &rarr;
+                </a>
+              </div>
+
+              <p style="margin:0;font-size:12px;line-height:1.55;color:#64748b;">
+                ${params.mustChangePassword ? "After signing in, please open My Profile and set your own private password right away." : "For your security, keep your password private and avoid sharing it in group chats."}
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return {
+    subject: "JomaJatra — Your Login Password Has Been Updated",
+    text: `Hi ${params.memberName},\n\n${params.resetByName} updated your JomaJatra password.\nSign-in Email: ${params.email}\n${params.mustChangePassword ? "Temporary Password" : "New Password"}: ${params.newPassword}\n\nSign in here: ${loginUrl}`,
+    html,
+  };
+}
+
+/* ==========================================================================
+   9. AUTOMATED / OFF-SITE DATABASE BACKUP SNAPSHOT EMAIL
+   ========================================================================== */
+
+export function buildBackupSnapshotEmail(params: {
+  recipientName: string;
+  triggerLabel: string;
+  filename: string;
+  checksumSha256: string;
+  compressedBytes: number;
+  counts: {
+    users: number;
+    paymentAccounts: number;
+    deposits: number;
+    depositReturns: number;
+  };
+  capturedAt: Date | string;
+  appBaseUrl?: string;
+}): EmailTemplatePayload {
+  const resolvedBaseUrl = getAppBaseUrl(params.appBaseUrl);
+  const systemUrl = `${resolvedBaseUrl}/dashboard/system`;
+  const kb = Math.max(1, Math.round(params.compressedBytes / 1024));
+  const dateLabel = formatShortDate(params.capturedAt);
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  ${FONT_LINK}
+</head>
+<body style="margin:0;padding:0;background:#eef2f5;font-family:${FONT_STACK};color:#0f172a;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f5;padding:30px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #d1dce5;border-top:4px solid #046c4e;border-radius:4px;overflow:hidden;">
+          <tr>
+            <td style="padding:20px 26px;border-bottom:1px solid #e2e8f0;background:#ffffff;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td>${renderLogoImg(34, resolvedBaseUrl)}</td>
+                  <td align="right" valign="middle">
+                    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#046c4e;">Off-Site Backup</div>
+                    <div style="font-size:12px;font-weight:600;color:#0f172a;margin-top:2px;">${escapeHtml(dateLabel)}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 26px;">
+              <h1 style="margin:0 0 8px 0;font-size:18px;font-weight:700;color:#0f172a;">
+                JomaJatra Database Snapshot Attached
+              </h1>
+              <p style="margin:0 0 16px 0;font-size:13px;line-height:1.6;color:#475569;">
+                Hi ${escapeHtml(params.recipientName)}, attached is a verified BSON EJSON off-site database snapshot (<strong style="color:#0f172a;">${escapeHtml(params.triggerLabel)}</strong>, ${kb} KB gzip). Keep this file secure — restore from <em>System &amp; Backups</em> whenever needed.
+              </p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;font-size:12px;margin-bottom:18px;">
+                <tr>
+                  <td style="padding:8px 12px;color:#64748b;">File</td>
+                  <td style="padding:8px 12px;text-align:right;font-family:${MONO_STACK};font-weight:600;color:#0f172a;">${escapeHtml(params.filename)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:8px 12px;border-top:1px solid #e2e8f0;color:#64748b;">Records Included</td>
+                  <td style="padding:8px 12px;border-top:1px solid #e2e8f0;text-align:right;font-weight:600;color:#0f172a;">${params.counts.users} members &bull; ${params.counts.paymentAccounts} accounts &bull; ${params.counts.deposits} deposits &bull; ${params.counts.depositReturns} returns</td>
+                </tr>
+                <tr>
+                  <td style="padding:8px 12px;border-top:1px solid #e2e8f0;color:#64748b;">SHA-256 Checksum</td>
+                  <td style="padding:8px 12px;border-top:1px solid #e2e8f0;text-align:right;font-family:${MONO_STACK};font-size:11px;color:#334155;word-break:break-all;">${escapeHtml(params.checksumSha256)}</td>
+                </tr>
+              </table>
+              <div style="text-align:center;">
+                <a href="${escapeHtml(systemUrl)}" style="display:inline-block;padding:10px 20px;background:#046c4e;color:#ffffff;font-size:13px;font-weight:600;text-decoration:none;border-radius:4px;">
+                  Open System &amp; Backups &rarr;
+                </a>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return {
+    subject: `JomaJatra Backup Snapshot (${dateLabel}) — ${params.triggerLabel}`,
+    text: `Hi ${params.recipientName},\n\nAttached is your JomaJatra EJSON backup snapshot (${params.filename}, ${kb} KB).\nSHA-256: ${params.checksumSha256}\nMembers: ${params.counts.users}, Accounts: ${params.counts.paymentAccounts}, Deposits: ${params.counts.deposits}, Returns: ${params.counts.depositReturns}\n\nManage backups: ${systemUrl}`,
+    html,
+  };
+}

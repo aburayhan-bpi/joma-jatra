@@ -1,0 +1,828 @@
+"use client";
+
+import { Pagination } from "@/components/dashboard/pagination";
+import { SearchBar } from "@/components/dashboard/search-bar";
+import AppSelect from "@/components/shared/AppSelect";
+import ConfirmModal from "@/components/shared/ConfirmModal";
+import CopyButton from "@/components/shared/CopyButton";
+import CustomButton from "@/components/shared/CustomButton";
+import EmptyState from "@/components/shared/EmptyState";
+import InlineLoader from "@/components/shared/InlineLoader";
+import PageHeader from "@/components/shared/PageHeader";
+import StatusPill from "@/components/shared/StatusPill";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  useDeleteSystemBackupMutation,
+  useGetSystemBackupsQuery,
+  useGetSystemOverviewQuery,
+  useRestoreSystemBackupRecordMutation,
+  useUpdateBackupPolicyMutation,
+} from "@/redux/api/system/systemApi";
+import { selectCurrentUser } from "@/redux/features/user/authSlice";
+import { useAppSelector } from "@/redux/hooks";
+import { BACKUP_TRIGGERS, BackupTrigger } from "@/types/backend";
+import { ISystemBackupRecord } from "@/types/global";
+import { formatDateTime } from "@/utils/formatDate";
+import { getApiErrorMessage } from "@/utils/formatMoney";
+import useSetParamsForPagination from "@/utils/setParamsForPagination";
+import {
+  AlertTriangle,
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Database,
+  DatabaseBackup,
+  Download,
+  FileUp,
+  HardDrive,
+  Lock,
+  Mail,
+  RefreshCw,
+  RotateCcw,
+  SearchX,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { toast } from "sonner";
+import ResetTestDataModal from "../overview/ResetTestDataModal";
+import CreateSnapshotModal from "./CreateSnapshotModal";
+import ExportBackupModal from "./ExportBackupModal";
+import RestoreBackupModal from "./RestoreBackupModal";
+import SystemGuideModal from "./SystemGuideModal";
+
+function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return "N/A";
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
+}
+
+/**
+ * Admin-Only System Management & Recovery Center (/dashboard/system)
+ * Provides read-only DB health telemetry, scheduled auto-backup policy,
+ * BSON EJSON snapshots, AES-256-GCM encrypted export, and Dry-Run Atomic Restore.
+ */
+export default function SystemManagementPage() {
+  const user = useAppSelector(selectCurrentUser);
+  const isAdmin = user?.role === "ADMIN";
+
+  const searchParams = useSearchParams();
+  const setParams = useSetParamsForPagination();
+
+  const page = Number(searchParams.get("page") || "1");
+  const search = searchParams.get("search") || "";
+  const trigger = (searchParams.get("trigger") || "") as BackupTrigger | "";
+  const onlyDeleted = isAdmin && searchParams.get("trash") === "1";
+
+  const {
+    data: overviewRes,
+    isLoading: isOverviewLoading,
+    isFetching: isOverviewFetching,
+    refetch: refetchOverview,
+  } = useGetSystemOverviewQuery(undefined, { skip: !isAdmin });
+
+  const { data: backupsRes, isLoading: isBackupsLoading } =
+    useGetSystemBackupsQuery(
+      {
+        page,
+        limit: 10,
+        search: search || undefined,
+        trigger: trigger || undefined,
+        onlyDeleted: onlyDeleted || undefined,
+      },
+      { skip: !isAdmin },
+    );
+
+  const [updatePolicy, { isLoading: isSavingPolicy }] =
+    useUpdateBackupPolicyMutation();
+  const [deleteBackup, { isLoading: isDeleting }] =
+    useDeleteSystemBackupMutation();
+  const [restoreBackupRecord, { isLoading: isRestoringRecord }] =
+    useRestoreSystemBackupRecordMutation();
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [exportState, setExportState] = useState<{
+    open: boolean;
+    snapshot: ISystemBackupRecord | null;
+  }>({ open: false, snapshot: null });
+  const [restoreState, setRestoreState] = useState<{
+    open: boolean;
+    snapshot: ISystemBackupRecord | null;
+  }>({ open: false, snapshot: null });
+  const [deletingBackup, setDeletingBackup] =
+    useState<ISystemBackupRecord | null>(null);
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  const overview = overviewRes?.data;
+  const health = overview?.health;
+  const policy = overview?.policy;
+
+  const [autoBackupOverride, setAutoBackupOverride] = useState<boolean | null>(
+    null,
+  );
+  const [retentionOverride, setRetentionOverride] = useState<string | null>(
+    null,
+  );
+  const [emailAutoOverride, setEmailAutoOverride] = useState<boolean | null>(
+    null,
+  );
+  const [recipientEmailOverride, setRecipientEmailOverride] = useState<
+    string | null
+  >(null);
+
+  const autoBackupEnabled =
+    autoBackupOverride ?? policy?.autoBackupEnabled ?? true;
+  const retentionCount =
+    retentionOverride ?? String(policy?.retentionCount ?? 14);
+  const emailBackupOnAuto =
+    emailAutoOverride ?? policy?.emailBackupOnAuto ?? false;
+  const backupRecipientEmail =
+    recipientEmailOverride ?? policy?.backupRecipientEmail ?? "";
+
+  if (!isAdmin) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          title="System & Backups"
+          subtitle="Restricted Admin control center"
+        />
+        <EmptyState
+          tone="trash"
+          icon={<ShieldAlert className="w-5 h-5" />}
+          title="Admin Access Required"
+          description="Only the active group Admin can view database diagnostics, manage auto-backup schedules, export snapshots, or run database restores."
+        />
+      </div>
+    );
+  }
+
+  const backups = backupsRes?.data || [];
+  const meta = backupsRes?.meta;
+
+  const handleSavePolicy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericRetention = Number(retentionCount);
+    if (
+      Number.isNaN(numericRetention) ||
+      numericRetention < 3 ||
+      numericRetention > 30
+    ) {
+      toast.error("Retention count must be between 3 and 30 snapshots");
+      return;
+    }
+
+    try {
+      await updatePolicy({
+        autoBackupEnabled,
+        retentionCount: numericRetention,
+        emailBackupOnAuto,
+        backupRecipientEmail: backupRecipientEmail.trim(),
+      }).unwrap();
+      toast.success("Auto-backup policy saved");
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to update backup policy"));
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingBackup) return;
+    try {
+      await deleteBackup(deletingBackup.id).unwrap();
+      toast.success("Backup snapshot moved to trash");
+      setDeletingBackup(null);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to delete snapshot"));
+    }
+  };
+
+  const handleRestoreRecord = async (id: string) => {
+    try {
+      await restoreBackupRecord(id).unwrap();
+      toast.success("Backup snapshot restored from trash");
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Could not restore snapshot"));
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        title="System & Backups"
+        subtitle="Production-grade BSON EJSON snapshots, AES-256 export, dry-run atomic restore & database diagnostics"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-primary" />
+              Backup Guide
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setRestoreState({ open: true, snapshot: null })
+              }
+              className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
+            >
+              <FileUp className="w-3.5 h-3.5 text-primary" />
+              Import &amp; Restore
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setExportState({ open: true, snapshot: null })
+              }
+              className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 text-primary" />
+              Export DB
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-primary bg-primary text-primary-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.08)] hover:bg-brand-dark hover:border-brand-dark transition-colors cursor-pointer"
+            >
+              <DatabaseBackup className="w-3.5 h-3.5" />
+              Create Snapshot
+            </button>
+          </>
+        }
+      />
+
+      {/* Section 1: Read-Only Database Health & Connection Monitor */}
+      <section className="bg-card border border-border rounded-md p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded border bg-[#e9f4ef] text-[#046c4e] border-[#cce3d8] flex items-center justify-center shrink-0">
+              <Database className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
+                Database Health &amp; Read-Only Diagnostics
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Live MongoDB telemetry (connection credentials stay secured in
+                server Environment Variables)
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => refetchOverview()}
+            disabled={isOverviewFetching}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded border border-border bg-background text-xs font-medium text-foreground hover:bg-muted cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${isOverviewFetching ? "animate-spin" : ""}`}
+            />
+            Test Connection
+          </button>
+        </div>
+
+        {isOverviewLoading || !health ? (
+          <InlineLoader text="Checking database connection & stats..." />
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 rounded border border-border bg-muted/25 space-y-1">
+                <p className="text-muted-foreground">Connection Status</p>
+                <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <CheckCircle2 className="w-4 h-4 text-[#046c4e]" />
+                  <span>{health.connected ? "Connected" : "Disconnected"}</span>
+                  <span className="font-mono text-primary">
+                    ({health.latencyMs} ms)
+                  </span>
+                </div>
+                <p
+                  className="text-[11px] font-mono text-muted-foreground truncate"
+                  title={`${health.maskedHost} / ${health.dbName}`}
+                >
+                  {health.maskedHost} • {health.dbName}
+                </p>
+              </div>
+
+              <div className="p-3 rounded border border-border bg-muted/25 space-y-1">
+                <p className="text-muted-foreground flex items-center gap-1">
+                  <HardDrive className="w-3.5 h-3.5" />
+                  Storage Footprint
+                </p>
+                <p className="text-sm font-semibold font-money text-foreground">
+                  {formatBytes(health.storage.dataSizeBytes)}
+                </p>
+                <p className="text-[11px] text-muted-foreground font-money">
+                  Indexes: {formatBytes(health.storage.indexSizeBytes)}
+                </p>
+              </div>
+
+              <div className="p-3 rounded border border-border bg-muted/25 space-y-1">
+                <p className="text-muted-foreground flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" />
+                  Daily Auto-Cron Readiness
+                </p>
+                <p
+                  className={`text-sm font-semibold ${health.cronConfigured ? "text-[#046c4e]" : "text-gold-dark"}`}
+                >
+                  {health.cronConfigured
+                    ? "CRON_SECRET Active"
+                    : "CRON_SECRET Not Set"}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {policy?.lastAutoBackupAt
+                    ? `Last run: ${formatDateTime(policy.lastAutoBackupAt)}`
+                    : "Schedule: Daily 03:00 AM BDT"}
+                </p>
+              </div>
+
+              <div className="p-3 rounded border border-border bg-muted/25 space-y-1">
+                <p className="text-muted-foreground flex items-center gap-1">
+                  <Mail className="w-3.5 h-3.5" />
+                  Off-Site Email Delivery
+                </p>
+                <p
+                  className={`text-sm font-semibold ${health.smtpConfigured ? "text-[#046c4e]" : "text-muted-foreground"}`}
+                >
+                  {health.smtpConfigured ? "SMTP Ready" : "SMTP Not Configured"}
+                </p>
+                <p className="text-[11px] text-muted-foreground">
+                  {health.smtpConfigured
+                    ? "Can email compressed backups"
+                    : "Configure SMTP in .env for email copies"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+              <span className="font-medium text-muted-foreground mr-1">
+                Live Records:
+              </span>
+              <span className="px-2 py-0.5 rounded bg-muted font-money">
+                Members: {health.collections.users}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-muted font-money">
+                Accounts: {health.collections.paymentAccounts}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-muted font-money">
+                Deposits: {health.collections.deposits}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-muted font-money">
+                Returns: {health.collections.depositReturns}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-muted font-money">
+                Transfers: {health.collections.accountTransfers}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-muted font-money">
+                Charges: {health.collections.accountCharges}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-muted font-money">
+                Targets: {health.collections.monthlyTargets}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-muted font-money">
+                Logs: {health.collections.activityLogs}
+              </span>
+            </div>
+
+            <div className="flex items-start gap-2 p-2.5 rounded border border-border bg-background text-[11px] text-muted-foreground">
+              <Lock className="w-3.5 h-3.5 text-primary shrink-0 mt-0.5" />
+              <span>
+                <strong className="text-foreground">
+                  Why isn&apos;t MONGODB_URI editable here?
+                </strong>{" "}
+                For serverless consistency and security, DB connection strings
+                always live in Vercel Environment Variables /{" "}
+                <code className="font-mono">.env</code>. To migrate clusters,
+                export a snapshot here, point the new deployment to your new
+                cluster, and run Atomic Restore.
+              </span>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Section 2: Auto-Backup Policy & Danger Reset */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <form
+          onSubmit={handleSavePolicy}
+          className="lg:col-span-2 bg-card border border-border rounded-md p-5 space-y-4"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-foreground">
+                Automated Backup Policy
+              </h2>
+              <p className="text-xs text-muted-foreground">
+                Controls Vercel daily cron snapshots, auto-pruning retention &amp;
+                off-site email copies
+              </p>
+            </div>
+            {policy?.lastAutoBackupStatus && (
+              <StatusPill
+                status={
+                  policy.lastAutoBackupStatus === "SUCCESS"
+                    ? "APPROVED"
+                    : "REJECTED"
+                }
+                label={`Last Cron: ${policy.lastAutoBackupStatus}`}
+              />
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+            <label
+              htmlFor="sys-auto-enabled"
+              className="flex items-start gap-2.5 p-3 rounded border border-border bg-muted/25 cursor-pointer select-none"
+            >
+              <Checkbox
+                id="sys-auto-enabled"
+                checked={autoBackupEnabled}
+                onCheckedChange={(checked) =>
+                  setAutoBackupOverride(checked === true)
+                }
+                className="mt-0.5"
+              />
+              <div>
+                <p className="font-semibold text-foreground">
+                  Enable Daily Scheduled Backup
+                </p>
+                <p className="text-muted-foreground mt-0.5">
+                  Captures gzip EJSON snapshot daily via{" "}
+                  <code className="font-mono">/api/v1/cron/backup</code>
+                </p>
+              </div>
+            </label>
+
+            <label
+              htmlFor="sys-email-auto"
+              className="flex items-start gap-2.5 p-3 rounded border border-border bg-muted/25 cursor-pointer select-none"
+            >
+              <Checkbox
+                id="sys-email-auto"
+                checked={emailBackupOnAuto}
+                onCheckedChange={(checked) =>
+                  setEmailAutoOverride(checked === true)
+                }
+                className="mt-0.5"
+              />
+              <div>
+                <p className="font-semibold text-foreground">
+                  Email Off-Site Copy Automatically
+                </p>
+                <p className="text-muted-foreground mt-0.5">
+                  Emails compressed .json.gz snapshot to Admin for cluster-independent safety
+                </p>
+              </div>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-text-description">
+                Auto-Snapshot Retention Limit (3–30)
+              </label>
+              <input
+                type="number"
+                min={3}
+                max={30}
+                value={retentionCount}
+                onChange={(e) => setRetentionOverride(e.target.value)}
+                className="w-full h-9 px-3 rounded border border-input bg-card text-sm font-money text-foreground focus:outline-none focus:ring-2 focus:ring-primary/15"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-text-description">
+                Off-Site Backup Email (Optional override)
+              </label>
+              <input
+                type="email"
+                placeholder={user?.email || "Defaults to active Admin email"}
+                value={backupRecipientEmail}
+                onChange={(e) => setRecipientEmailOverride(e.target.value)}
+                className="w-full h-9 px-3 rounded border border-input bg-card text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/15"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <p className="text-[11px] text-muted-foreground">
+              {policy?.lastAutoBackupMessage || "Manual snapshots are never auto-pruned."}
+            </p>
+            <CustomButton
+              type="submit"
+              btnText="Save Policy"
+              loading={isSavingPolicy}
+              className="h-9 px-4 bg-primary text-primary-foreground hover:bg-brand-dark cursor-pointer text-xs"
+            />
+          </div>
+        </form>
+
+        {/* Danger Zone: Safe Clean Reset */}
+        <div className="bg-card border border-error/30 rounded-md p-5 flex flex-col justify-between space-y-4">
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-error">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <h2 className="text-sm font-semibold">
+                Clean / Fresh Start Zone
+              </h2>
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Need to wipe test transactions before launching? Take a{" "}
+              <strong className="text-foreground">Snapshot</strong> or{" "}
+              <strong className="text-foreground">Export DB</strong> first, then
+              clean test records while keeping your Admin login (and optionally
+              members) intact. Saved backup snapshots stay safe even after
+              reset.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setResetModalOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded border border-error/40 bg-error-5 text-error text-xs font-medium hover:bg-error-20 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            Reset Test Database
+          </button>
+        </div>
+      </div>
+
+      {/* Section 3: Saved Snapshots History (Paginated, Searchable, Trash/Restore) */}
+      <section className="space-y-3">
+        <div className="bg-card border border-border rounded-md p-3.5 flex flex-wrap items-center gap-2.5">
+          <SearchBar
+            placeholder="Search snapshot title, note, or SHA-256..."
+            className="flex-1 min-w-52"
+          />
+
+          <AppSelect
+            value={trigger}
+            onChange={(val) => setParams({ trigger: val || null, page: 1 })}
+            options={[
+              { value: "", label: "All Triggers" },
+              ...BACKUP_TRIGGERS.map((t) => ({
+                value: t,
+                label: t.replace(/_/g, " "),
+              })),
+            ]}
+            className="w-40 text-xs"
+          />
+
+          <button
+            type="button"
+            onClick={() =>
+              setParams({ trash: onlyDeleted ? null : "1", page: 1 })
+            }
+            className={`inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3 rounded border text-xs font-medium transition-colors cursor-pointer ${
+              onlyDeleted
+                ? "bg-muted border-primary text-primary"
+                : "bg-card border-[#b4cabe] text-foreground hover:bg-muted"
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            {onlyDeleted ? "Viewing Trash" : "Trash"}
+          </button>
+
+          {(trigger || search) && (
+            <button
+              type="button"
+              onClick={() =>
+                setParams({ trigger: null, search: null, page: 1 })
+              }
+              className="h-9 px-2.5 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+
+        {isBackupsLoading ? (
+          <InlineLoader text="Loading backup snapshots..." />
+        ) : backups.length === 0 ? (
+          onlyDeleted ? (
+            <EmptyState
+              tone="trash"
+              icon={<Trash2 className="w-5 h-5" />}
+              title="Backup trash is empty"
+              description="Soft-deleted backup snapshots appear here for Admin recovery."
+            />
+          ) : search || trigger ? (
+            <EmptyState
+              tone="search"
+              icon={<SearchX className="w-5 h-5" />}
+              title="No snapshots match your filters"
+              description="Clear your search or trigger filter to view all saved snapshots."
+              action={{
+                label: "Clear Filters",
+                onClick: () =>
+                  setParams({ trigger: null, search: null, page: 1 }),
+              }}
+            />
+          ) : (
+            <EmptyState
+              icon={<ShieldCheck className="w-5 h-5" />}
+              title="No saved backup snapshots yet"
+              description="Create your first BSON EJSON snapshot before making major changes or resetting test records."
+              action={{
+                label: "Create First Snapshot",
+                variant: "primary",
+                icon: <DatabaseBackup className="w-3.5 h-3.5" />,
+                onClick: () => setCreateOpen(true),
+              }}
+            />
+          )
+        ) : (
+          <div className="bg-card border border-border rounded-md overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground border-b border-border">
+                  <tr>
+                    <th className="px-4 py-3">Snapshot &amp; Captured</th>
+                    <th className="px-4 py-3">Trigger</th>
+                    <th className="px-4 py-3">Records Summary</th>
+                    <th className="px-4 py-3">Size &amp; SHA-256</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {backups.map((snap) => (
+                    <tr key={snap.id} className="hover:bg-muted/30">
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-foreground text-xs">
+                          {snap.title}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {formatDateTime(snap.createdAt)}
+                          {snap.createdBy?.name
+                            ? ` • by ${snap.createdBy.name}`
+                            : ""}
+                        </p>
+                        {snap.note && (
+                          <p
+                            className="text-[11px] text-muted-foreground truncate max-w-64"
+                            title={snap.note}
+                          >
+                            {snap.note}
+                          </p>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <StatusPill
+                          status={
+                            snap.trigger === "PRE_RESTORE"
+                              ? "PENDING"
+                              : "APPROVED"
+                          }
+                          label={snap.trigger.replace(/_/g, " ")}
+                        />
+                      </td>
+
+                      <td className="px-4 py-3 text-xs text-muted-foreground font-money">
+                        {snap.counts.users} users • {snap.counts.paymentAccounts}{" "}
+                        acc • {snap.counts.deposits} dep •{" "}
+                        {snap.counts.depositReturns} ret
+                      </td>
+
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <p className="text-xs font-money text-foreground">
+                          {formatBytes(snap.compressedBytes)}{" "}
+                          <span className="text-[11px] text-muted-foreground">
+                            (from {formatBytes(snap.uncompressedBytes)})
+                          </span>
+                        </p>
+                        <div className="inline-flex items-center gap-1 mt-0.5">
+                          <span className="text-[11px] font-mono text-muted-foreground">
+                            {snap.checksumSha256.slice(0, 12)}…
+                          </span>
+                          <CopyButton
+                            value={snap.checksumSha256}
+                            label="SHA-256"
+                            size="xs"
+                          />
+                        </div>
+                      </td>
+
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          {onlyDeleted ? (
+                            <button
+                              type="button"
+                              disabled={isRestoringRecord}
+                              onClick={() => handleRestoreRecord(snap.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border text-xs font-medium text-primary hover:bg-muted cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              Restore
+                            </button>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExportState({ open: true, snapshot: snap })
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border text-xs font-medium text-foreground hover:bg-muted cursor-pointer"
+                                title="Export EJSON / Encrypted file"
+                              >
+                                <Download className="w-3.5 h-3.5 text-primary" />
+                                Export
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRestoreState({
+                                    open: true,
+                                    snapshot: snap,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-amber-300 bg-amber-50 text-amber-800 text-xs font-medium hover:bg-amber-100 cursor-pointer"
+                                title="Preview & restore database to this snapshot"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                Recover
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeletingBackup(snap)}
+                                className="p-1.5 rounded text-muted-foreground hover:text-error hover:bg-error-5 cursor-pointer"
+                                title="Move snapshot to trash"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {meta && meta.totalPage > 1 && (
+              <div className="px-4 border-t border-border">
+                <Pagination
+                  currentPage={meta.page}
+                  totalPages={meta.totalPage}
+                  totalItems={meta.total}
+                  itemsPerPage={meta.limit}
+                />
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* Modals */}
+      <CreateSnapshotModal
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
+        smtpConfigured={Boolean(health?.smtpConfigured)}
+      />
+
+      <ExportBackupModal
+        isOpen={exportState.open}
+        snapshot={exportState.snapshot}
+        onClose={() => setExportState({ open: false, snapshot: null })}
+      />
+
+      <RestoreBackupModal
+        isOpen={restoreState.open}
+        snapshot={restoreState.snapshot}
+        onClose={() => setRestoreState({ open: false, snapshot: null })}
+      />
+
+      <ResetTestDataModal
+        isOpen={resetModalOpen}
+        onClose={() => setResetModalOpen(false)}
+      />
+
+      <SystemGuideModal
+        isOpen={guideOpen}
+        onClose={() => setGuideOpen(false)}
+      />
+
+      <ConfirmModal
+        open={Boolean(deletingBackup)}
+        title="Move Snapshot to Trash?"
+        description={
+          deletingBackup
+            ? `Remove "${deletingBackup.title}" from active backup list? You can still recover it from Backup Trash.`
+            : ""
+        }
+        confirmText="Move to Trash"
+        tone="danger"
+        loading={isDeleting}
+        onConfirm={handleConfirmDelete}
+        onClose={() => setDeletingBackup(null)}
+      />
+    </div>
+  );
+}

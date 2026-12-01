@@ -13,6 +13,7 @@ export interface SidebarNavItem {
     | "Landmark"
     | "History"
     | "BookOpen"
+    | "ServerCog"
     | "UserCircle";
   roles: UserRole[];
 }
@@ -74,6 +75,13 @@ export const SIDEBAR_ITEMS: SidebarNavItem[] = [
     href: "/dashboard/policies",
     icon: "BookOpen",
     roles: ["ADMIN", "CASHIER", "MEMBER"],
+  },
+  {
+    id: "system",
+    label: "System & Backups",
+    href: "/dashboard/system",
+    icon: "ServerCog",
+    roles: ["ADMIN"],
   },
   {
     id: "profile",

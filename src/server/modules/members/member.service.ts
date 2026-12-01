@@ -8,7 +8,11 @@ import {
   conflict,
   notFound,
 } from "../../core/app-error";
-import { AuthUser } from "../../core/auth-guard";
+import {
+  AuthUser,
+  signAccessToken,
+  signRefreshToken,
+} from "../../core/auth-guard";
 import { connectDB } from "../../core/db";
 import {
   computeReturnNetPayout,
@@ -19,6 +23,7 @@ import {
 } from "../../shared/accounting.service";
 import { safeSendEmail } from "../../shared/email";
 import {
+  buildAdminPasswordResetEmail,
   buildReturnReceiptEmail,
   buildRoleChangedEmail,
   buildWelcomeMemberEmail,
@@ -707,6 +712,90 @@ export async function restoreMember(actor: AuthUser, memberId: string) {
   });
 
   return getMemberDetails(memberId);
+}
+
+/**
+ * Allows the active Admin to safely assign a new / temporary password to any
+ * non-deleted user, revoking all previous active JWT sessions immediately.
+ */
+export async function resetMemberPasswordByAdmin(
+  actor: AuthUser,
+  memberId: string,
+  input: {
+    newPassword: string;
+    mustChangePassword: boolean;
+    notifyByEmail: boolean;
+  },
+  appBaseUrl?: string,
+) {
+  await connectDB();
+
+  const user = await UserModel.findOne({
+    _id: toObjectId(memberId, "memberId"),
+    isDeleted: false,
+  });
+  if (!user) {
+    throw notFound("Active member account not found");
+  }
+
+  const isSelf = user._id.toString() === actor.id;
+  user.password = input.newPassword;
+  user.mustChangePassword = isSelf ? false : input.mustChangePassword;
+  user.resetOtp = null;
+  user.resetOtpExpires = null;
+  user.resetOtpAttempts = 0;
+  user.resetTokenId = null;
+  user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+  await user.save();
+
+  await logActivity({
+    entityType: "USER",
+    entityId: user._id,
+    targetMemberId: user._id,
+    action: "PASSWORD_CHANGED",
+    summary: isSelf
+      ? `${actor.name} updated their own Admin password`
+      : `${actor.name} reset login password for ${user.name} (${user.role})`,
+    performedBy: actor.id,
+  });
+
+  if (input.notifyByEmail && user.email && !isSelf) {
+    await safeSendEmail({
+      to: user.email,
+      ...buildAdminPasswordResetEmail({
+        memberName: user.name,
+        email: user.email,
+        newPassword: input.newPassword,
+        mustChangePassword: user.mustChangePassword,
+        resetByName: actor.name,
+        appBaseUrl,
+      }),
+    });
+  }
+
+  if (isSelf) {
+    const payload = {
+      userId: user._id.toString(),
+      email: user.email,
+      role: user.role,
+      tokenVersion: user.tokenVersion,
+    };
+    return {
+      updated: true,
+      selfUpdated: true,
+      memberId: user._id.toString(),
+      emailSent: false,
+      accessToken: signAccessToken(payload),
+      refreshToken: signRefreshToken(payload),
+    };
+  }
+
+  return {
+    updated: true,
+    selfUpdated: false,
+    memberId: user._id.toString(),
+    emailSent: Boolean(input.notifyByEmail && user.email),
+  };
 }
 
 export interface MemberAuditTrailEntry {

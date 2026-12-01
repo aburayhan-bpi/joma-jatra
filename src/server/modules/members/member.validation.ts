@@ -37,6 +37,15 @@ export const changeMemberRoleSchema = z.object({
   previousAdminNextRole: z.enum(["CASHIER", "MEMBER"]).optional().default("CASHIER"),
 });
 
+export const resetMemberPasswordSchema = z.object({
+  newPassword: z
+    .string()
+    .min(6, "Password must be at least 6 characters")
+    .max(100, "Password must not exceed 100 characters"),
+  mustChangePassword: z.boolean().optional().default(true),
+  notifyByEmail: z.boolean().optional().default(true),
+});
+
 export const deactivateMemberSchema = z
   .object({
     action: z.enum(MEMBER_DEACTIVATE_ACTIONS).default("DEACTIVATE_ONLY"),

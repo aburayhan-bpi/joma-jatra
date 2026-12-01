@@ -1,6 +1,7 @@
 import {
   ActivityAction,
   ActivityEntity,
+  BackupTrigger,
   ChargeAllocationMode,
   ChargeAllocationSource,
   EntrySource,
@@ -767,3 +768,180 @@ export interface IResetTestDataResult {
 }
 
 export type IResetTestDataResponse = IBaseResponse<IResetTestDataResult>;
+
+export interface IResetMemberPasswordPayload {
+  id: string;
+  newPassword: string;
+  mustChangePassword?: boolean;
+  notifyByEmail?: boolean;
+}
+
+export interface IResetMemberPasswordResult {
+  updated: boolean;
+  selfUpdated: boolean;
+  memberId: string;
+  emailSent: boolean;
+  accessToken?: string;
+  refreshToken?: string;
+}
+
+export type IResetMemberPasswordResponse =
+  IBaseResponse<IResetMemberPasswordResult>;
+
+/* ==========================================================================
+   SYSTEM MANAGEMENT, BACKUPS & RECOVERY TYPES (ADMIN ONLY)
+   ========================================================================== */
+
+export interface ISystemBackupCounts {
+  users: number;
+  paymentAccounts: number;
+  deposits: number;
+  depositReturns: number;
+  accountTransfers: number;
+  accountCharges: number;
+  chargeAllocations: number;
+  monthlyTargets: number;
+  activityLogs: number;
+}
+
+export interface ISystemHealthSummary {
+  connected: boolean;
+  latencyMs: number;
+  dbName: string;
+  maskedHost: string;
+  collections: ISystemBackupCounts;
+  storage: {
+    dataSizeBytes: number | null;
+    storageSizeBytes: number | null;
+    indexSizeBytes: number | null;
+  };
+  cronConfigured: boolean;
+  smtpConfigured: boolean;
+  checkedAt: string;
+}
+
+export interface ISystemBackupPolicy {
+  autoBackupEnabled: boolean;
+  retentionCount: number;
+  emailBackupOnAuto: boolean;
+  backupRecipientEmail: string;
+  lastAutoBackupAt?: string | null;
+  lastAutoBackupStatus?: "SUCCESS" | "FAILED" | null;
+  lastAutoBackupMessage?: string | null;
+}
+
+export interface ISystemOverviewData {
+  health: ISystemHealthSummary;
+  policy: ISystemBackupPolicy;
+}
+
+export type ISystemOverviewResponse = IBaseResponse<ISystemOverviewData>;
+export type ISystemPolicyResponse = IBaseResponse<ISystemBackupPolicy>;
+
+export interface IUpdateSystemPolicyPayload {
+  autoBackupEnabled?: boolean;
+  retentionCount?: number;
+  emailBackupOnAuto?: boolean;
+  backupRecipientEmail?: string;
+}
+
+export interface ISystemBackupRecord {
+  id: string;
+  title: string;
+  trigger: BackupTrigger;
+  format: string;
+  schemaVersion: number;
+  includeCredentials: boolean;
+  checksumSha256: string;
+  uncompressedBytes: number;
+  compressedBytes: number;
+  counts: ISystemBackupCounts;
+  note?: string;
+  createdBy?: IActorRef | null;
+  isDeleted: boolean;
+  deletedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ISystemBackupsQuery extends IListQueryParams {
+  trigger?: BackupTrigger | "";
+  onlyDeleted?: boolean;
+}
+
+export type ISystemBackupsResponse = IBaseResponse<ISystemBackupRecord[]>;
+export type ISystemBackupResponse = IBaseResponse<ISystemBackupRecord>;
+
+export interface ICreateSystemBackupPayload {
+  title?: string;
+  note?: string;
+  sendEmailCopy?: boolean;
+}
+
+export interface IExportSystemBackupPayload {
+  mode: "live" | "saved";
+  backupId?: string;
+  includeCredentials?: boolean;
+  adminPassword?: string;
+  passphrase?: string;
+  compressed?: boolean;
+}
+
+export interface IExportSystemBackupResult {
+  filename: string;
+  mimeType: string;
+  encoding: "utf8" | "base64";
+  content: string;
+  checksumSha256: string;
+  isEncrypted: boolean;
+  includeCredentials: boolean;
+  counts: ISystemBackupCounts;
+}
+
+export type IExportSystemBackupResponse =
+  IBaseResponse<IExportSystemBackupResult>;
+
+export interface IPreviewRestorePayload {
+  source: "file" | "snapshot";
+  rawContent?: string;
+  backupId?: string;
+  passphrase?: string;
+}
+
+export interface IPreviewRestoreResult {
+  canRestore: boolean;
+  format: string;
+  schemaVersion: number;
+  exportedAt: string;
+  exportedBy?: { id?: string; name?: string } | null;
+  includeCredentials: boolean;
+  wasEncrypted: boolean;
+  checksumSha256: string;
+  backupCounts: ISystemBackupCounts;
+  currentCounts: ISystemBackupCounts;
+  warnings: string[];
+  blockingErrors: string[];
+}
+
+export type IPreviewRestoreResponse = IBaseResponse<IPreviewRestoreResult>;
+
+export interface IExecuteRestorePayload {
+  source: "file" | "snapshot";
+  rawContent?: string;
+  backupId?: string;
+  passphrase?: string;
+  adminPassword: string;
+  confirmText: string;
+  createPreRestoreBackup?: boolean;
+}
+
+export interface IExecuteRestoreResult {
+  restored: boolean;
+  preRestoreBackupId?: string | null;
+  restoredCounts: ISystemBackupCounts;
+  checksumSha256: string;
+  accessToken?: string;
+  refreshToken?: string;
+}
+
+export type IExecuteRestoreResponse = IBaseResponse<IExecuteRestoreResult>;

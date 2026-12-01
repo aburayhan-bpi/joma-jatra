@@ -6,7 +6,18 @@ import {
   changeMemberRoleSchema,
   createMemberSchema,
   deactivateMemberSchema,
+  resetMemberPasswordSchema,
 } from "../modules/members/member.validation";
+import {
+  buildBackupEnvelope,
+  decodeRawBackupContent,
+  parseAndValidateBackupEnvelope,
+} from "../modules/system/backup-codec";
+import {
+  executeRestoreSchema,
+  exportSystemBackupSchema,
+  updateBackupPolicySchema,
+} from "../modules/system/system.validation";
 import { upsertMonthlyTargetSchema } from "../modules/monthly-targets/monthly-target.validation";
 import { updatePaymentAccountSchema } from "../modules/payment-accounts/payment-account.validation";
 import { createReturnSchema } from "../modules/returns/deposit-return.validation";
@@ -20,6 +31,8 @@ import {
   validateReturnPayoutFee,
 } from "../shared/accounting.service";
 import {
+  buildAdminPasswordResetEmail,
+  buildBackupSnapshotEmail,
   buildChargeAllocationEmail,
   buildPendingApprovalRequestEmail,
   buildReturnReceiptEmail,
@@ -758,5 +771,165 @@ describe("Domain Zod Validations", () => {
       recipientAccount: "01700000001",
     });
     expect(adminPendingReturnMail.html).toContain("Cashier disbursement");
+  });
+
+  it("validates Admin member password reset schemas, EJSON/AES-256-GCM backup roundtrip, tamper checks, and email templates", async () => {
+    const mongooseMod = await import("mongoose");
+    const zlib = await import("node:zlib");
+    const oid = new mongooseMod.default.Types.ObjectId("6b0416d166c353cb8a822fbb");
+    const accId = new mongooseMod.default.Types.ObjectId("6b04181066c353cb8a822fd0");
+    const depDate = new Date("2026-12-01T06:00:00.000Z");
+
+    // 1. Zod validation checks for Admin password reset & System Backup/Restore
+    expect(resetMemberPasswordSchema.safeParse({ newPassword: "123" }).success).toBe(
+      false,
+    );
+    expect(
+      resetMemberPasswordSchema.safeParse({
+        newPassword: "TempPass#2026",
+        mustChangePassword: true,
+        notifyByEmail: true,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      exportSystemBackupSchema.safeParse({
+        mode: "live",
+        includeCredentials: true,
+      }).success,
+    ).toBe(false);
+    expect(
+      exportSystemBackupSchema.safeParse({
+        mode: "live",
+        includeCredentials: false,
+      }).success,
+    ).toBe(true);
+    expect(
+      executeRestoreSchema.safeParse({
+        source: "file",
+        rawContent: "{}",
+        adminPassword: "pass",
+        confirmText: "WRONG",
+      }).success,
+    ).toBe(false);
+    expect(updateBackupPolicySchema.safeParse({ retentionCount: 14 }).success).toBe(
+      true,
+    );
+
+    const rawCollections = {
+      users: [
+        {
+          _id: oid,
+          name: "Abu Rayhan",
+          email: "admin@jomajatra.app",
+          role: "ADMIN",
+          status: "ACTIVE",
+          isDeleted: false,
+          password: "$2b$10$hashedpasswordexample",
+          resetOtp: "123456",
+          resetTokenId: "secret-reset-id",
+          joinedAt: depDate,
+        },
+      ],
+      paymentAccounts: [
+        { _id: accId, accountName: "Group bKash", method: "BKASH" },
+      ],
+      deposits: [
+        {
+          _id: new mongooseMod.default.Types.ObjectId(),
+          memberId: oid,
+          paymentAccountId: accId,
+          amount: 500,
+          depositDate: depDate,
+        },
+      ],
+      depositReturns: [],
+      accountTransfers: [],
+      accountCharges: [],
+      chargeAllocations: [],
+      monthlyTargets: [],
+      activityLogs: [],
+    };
+
+    // 2. Plain EJSON roundtrip preserves ObjectId/Date types and strips transient OTP fields
+    const plain = buildBackupEnvelope({
+      rawCollections,
+      exportedBy: { id: oid.toString(), name: "Abu Rayhan" },
+      includeCredentials: true,
+      note: "Launch snapshot",
+    });
+    const parsedPlain = parseAndValidateBackupEnvelope(
+      JSON.stringify(plain.envelope),
+    );
+    expect(parsedPlain.blockingErrors).toEqual([]);
+    expect(parsedPlain.collections.users[0]._id).toBeInstanceOf(
+      mongooseMod.default.mongo.BSON.ObjectId,
+    );
+    expect(parsedPlain.collections.deposits[0].depositDate).toBeInstanceOf(Date);
+    expect("resetOtp" in parsedPlain.collections.users[0]).toBe(false);
+    expect("resetTokenId" in parsedPlain.collections.users[0]).toBe(false);
+
+    // 3. Tamper detection: modifying an amount breaks SHA-256 verification
+    const tampered = JSON.parse(JSON.stringify(plain.envelope)) as {
+      collections: { deposits: Array<{ amount: number }> };
+    };
+    tampered.collections.deposits[0].amount = 999999;
+    expect(() =>
+      parseAndValidateBackupEnvelope(JSON.stringify(tampered)),
+    ).toThrow(/checksum/i);
+
+    // 4. AES-256-GCM encrypted backup + base64 gzip roundtrip
+    const encrypted = buildBackupEnvelope({
+      rawCollections,
+      exportedBy: { id: oid.toString(), name: "Abu Rayhan" },
+      includeCredentials: true,
+      passphrase: "StrongPassphrase!99",
+    });
+    const gzBase64 = zlib.gzipSync(
+      Buffer.from(JSON.stringify(encrypted.envelope), "utf8"),
+    ).toString("base64");
+    expect(decodeRawBackupContent(gzBase64)).toContain('"encrypted":true');
+    expect(() =>
+      parseAndValidateBackupEnvelope(gzBase64, "WrongPass"),
+    ).toThrow(/passphrase/i);
+    const decrypted = parseAndValidateBackupEnvelope(
+      gzBase64,
+      "StrongPassphrase!99",
+    );
+    expect(decrypted.wasEncrypted).toBe(true);
+    expect(decrypted.counts.deposits).toBe(1);
+
+    // 5. Sanitized export blocks restore cleanly (no password hashes)
+    const sanitized = buildBackupEnvelope({
+      rawCollections,
+      exportedBy: null,
+      includeCredentials: false,
+    });
+    const parsedSanitized = parseAndValidateBackupEnvelope(
+      JSON.stringify(sanitized.envelope),
+    );
+    expect(parsedSanitized.blockingErrors.length).toBeGreaterThan(0);
+
+    // 6. Email templates render safely
+    const resetMail = buildAdminPasswordResetEmail({
+      memberName: "Karim",
+      email: "karim@jomajatra.app",
+      newPassword: "TempPass#2026",
+      mustChangePassword: true,
+      resetByName: "Abu Rayhan",
+    });
+    expect(resetMail.text).toContain("TempPass#2026");
+
+    const backupMail = buildBackupSnapshotEmail({
+      recipientName: "Abu Rayhan",
+      triggerLabel: "Scheduled Daily Cron",
+      filename: "jomajatra-full-backup-2026-12-01.json.gz",
+      checksumSha256: plain.checksumSha256,
+      compressedBytes: 2048,
+      counts: { users: 4, paymentAccounts: 7, deposits: 6, depositReturns: 0 },
+      capturedAt: depDate,
+    });
+    expect(backupMail.subject).toContain("Backup Snapshot");
+    expect(backupMail.html).toContain(plain.checksumSha256);
   });
 });

@@ -99,8 +99,17 @@ export const ACTIVITY_ENTITIES = [
   "TRANSFER",
   "CHARGE",
   "AUTH",
+  "SYSTEM",
 ] as const;
 export type ActivityEntity = (typeof ACTIVITY_ENTITIES)[number];
+
+export const BACKUP_TRIGGERS = [
+  "MANUAL",
+  "AUTO_CRON",
+  "PRE_RESTORE",
+  "IMPORTED",
+] as const;
+export type BackupTrigger = (typeof BACKUP_TRIGGERS)[number];
 
 /* ==========================================================================
    CHARGES & FEE ALLOCATION MODULE
