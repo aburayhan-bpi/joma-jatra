@@ -95,14 +95,32 @@ export default function DeliveryReportModal({
   onClose,
   onEditCampaign,
 }: DeliveryReportModalProps) {
+  if (!campaignId) return null;
+  return (
+    <DeliveryReportModalInner
+      key={campaignId}
+      campaignId={campaignId}
+      onClose={onClose}
+      onEditCampaign={onEditCampaign}
+    />
+  );
+}
+
+function DeliveryReportModalInner({
+  campaignId,
+  onClose,
+  onEditCampaign,
+}: {
+  campaignId: string;
+  onClose: () => void;
+  onEditCampaign: (campaign: INotificationCampaign) => void;
+}) {
   const [recipientSearch, setRecipientSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [pendingKeys, setPendingKeys] = useState<string[]>([]);
 
   const { data, isLoading, isFetching, refetch } =
-    useGetNotificationCampaignDetailsQuery(campaignId || "", {
-      skip: !campaignId,
-    });
+    useGetNotificationCampaignDetailsQuery(campaignId);
   const [updateCampaign] = useUpdateNotificationCampaignMutation();
 
   const isBulkResending =

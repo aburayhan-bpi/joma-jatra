@@ -60,6 +60,23 @@ const STYLE_ICON_MAP: Record<
   },
 };
 
+function isRenderableImageUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed.length > 1;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      Boolean(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Clean, realistic side-by-side live OS notification preview
  * (Desktop Browser/OS Toast + Mobile Lock Screen + Email Subject Strip).
@@ -86,6 +103,7 @@ export default function NotificationLivePreview({
   const validActions = actions.filter((a) => a.title.trim().length > 0).slice(0, 2);
   const hasPush = channel === "PUSH" || channel === "BOTH";
   const hasEmail = channel === "EMAIL" || channel === "BOTH";
+  const safeBannerUrl = isRenderableImageUrl(imageUrl) ? imageUrl.trim() : "";
 
   const toastSurface = darkOS
     ? "bg-[#1f2428] text-[#f3f4f6] border-[#30363d]"
@@ -251,10 +269,10 @@ export default function NotificationLivePreview({
                   </div>
                 </div>
 
-                {imageUrl && (
+                {safeBannerUrl && (
                   <div className="w-full rounded overflow-hidden border border-black/10 bg-muted/40 flex items-center justify-center">
                     <Image
-                      src={imageUrl}
+                      src={safeBannerUrl}
                       alt="Notification attachment"
                       width={600}
                       height={360}
@@ -331,10 +349,10 @@ export default function NotificationLivePreview({
                   </div>
                 </div>
 
-                {imageUrl && (
+                {safeBannerUrl && (
                   <div className="w-full rounded-lg overflow-hidden border border-black/10 bg-muted/40 flex items-center justify-center">
                     <Image
-                      src={imageUrl}
+                      src={safeBannerUrl}
                       alt="Mobile attachment"
                       width={500}
                       height={320}

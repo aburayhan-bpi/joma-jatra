@@ -31,6 +31,7 @@ import {
   INotificationCampaign,
 } from "@/types/global";
 import { getApiErrorMessage } from "@/utils/formatMoney";
+import useSetParamsForPagination from "@/utils/setParamsForPagination";
 import {
   AlertTriangle,
   BarChart3,
@@ -171,12 +172,20 @@ function CampaignStyleIcon({ style }: { style: NotificationStyle }) {
 export default function NotificationsPage() {
   const user = useAppSelector(selectUser);
   const searchParams = useSearchParams();
+  const setParams = useSetParamsForPagination();
   const isManager = user?.role === "ADMIN" || user?.role === "CASHIER";
   const isAdmin = user?.role === "ADMIN";
 
   const [activeTab, setActiveTab] = useState<TabId>(
     isManager ? "studio" : "inbox",
   );
+
+  const switchTab = (nextTab: TabId) => {
+    setActiveTab(nextTab);
+    if (searchParams.get("page") || searchParams.get("search")) {
+      setParams({ page: null, search: null });
+    }
+  };
 
   // Composer state (no default Unicode emojis)
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -254,6 +263,7 @@ export default function NotificationsPage() {
     setActions([]);
     setAudience("ALL_ACTIVE");
     setTargetUserIds([]);
+    setMemberPickerSearch("");
     setChannel("BOTH");
     setRequireInteraction(false);
     setSilent(false);
@@ -270,19 +280,23 @@ export default function NotificationsPage() {
     setActions(campaign.actions || []);
     setAudience(campaign.audience);
     setTargetUserIds(campaign.targetUserIds || []);
+    setMemberPickerSearch("");
     setChannel(campaign.channel);
     setRequireInteraction(campaign.requireInteraction);
     setSilent(campaign.silent);
-    setActiveTab("studio");
+    switchTab("studio");
   };
 
   const applyPreset = (preset: (typeof PRESETS)[number]) => {
+    setEditingId(null);
     setStyle(preset.style);
     setBadgeText(preset.badgeText);
     setTitle(preset.title);
     setBody(preset.body);
     setClickUrl(preset.clickUrl);
     setAudience(preset.audience);
+    setTargetUserIds([]);
+    setMemberPickerSearch("");
     setChannel(preset.channel);
     setActions(preset.actions);
     setRequireInteraction(preset.style === "URGENT");
@@ -345,7 +359,7 @@ export default function NotificationsPage() {
         if (res.data?.id) {
           setReportCampaignId(res.data.id);
         }
-        setActiveTab("history");
+        switchTab("history");
       } else {
         const res = await createCampaign({
           title: title.trim(),
@@ -370,7 +384,7 @@ export default function NotificationsPage() {
         if (res.data?.id) {
           setReportCampaignId(res.data.id);
         }
-        setActiveTab("history");
+        switchTab("history");
       }
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to send notification"));
@@ -400,7 +414,7 @@ export default function NotificationsPage() {
   const currentDeviceCount = configRes?.data?.myDevices.length || 0;
 
   return (
-    <div className="space-y-5 min-w-0 w-full overflow-x-hidden">
+    <div className="space-y-5 min-w-0 w-full overflow-x-clip">
       <PageHeader
         title="Push & Notification Center"
         subtitle={
@@ -411,7 +425,7 @@ export default function NotificationsPage() {
         actions={
           <button
             type="button"
-            onClick={() => setActiveTab("inbox")}
+            onClick={() => switchTab("inbox")}
             className={`inline-flex items-center gap-1.5 h-8 px-3 rounded border text-xs font-medium transition-colors cursor-pointer shrink-0 ${
               currentDeviceCount > 0
                 ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70"
@@ -432,7 +446,7 @@ export default function NotificationsPage() {
           <>
             <button
               type="button"
-              onClick={() => setActiveTab("studio")}
+              onClick={() => switchTab("studio")}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === "studio"
                   ? "border-primary text-foreground"
@@ -444,7 +458,7 @@ export default function NotificationsPage() {
             </button>
             <button
               type="button"
-              onClick={() => setActiveTab("history")}
+              onClick={() => switchTab("history")}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === "history"
                   ? "border-primary text-foreground"
@@ -459,7 +473,7 @@ export default function NotificationsPage() {
 
         <button
           type="button"
-          onClick={() => setActiveTab("inbox")}
+          onClick={() => switchTab("inbox")}
           className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
             activeTab === "inbox"
               ? "border-primary text-foreground"
@@ -473,7 +487,7 @@ export default function NotificationsPage() {
         {isAdmin && (
           <button
             type="button"
-            onClick={() => setActiveTab("rules")}
+            onClick={() => switchTab("rules")}
             className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
               activeTab === "rules"
                 ? "border-primary text-foreground"
@@ -930,7 +944,10 @@ export default function NotificationsPage() {
               <div className="w-full sm:w-40">
                 <AppSelect
                   value={styleFilter}
-                  onChange={(v) => setStyleFilter(v as NotificationStyle | "")}
+                  onChange={(v) => {
+                    setStyleFilter(v as NotificationStyle | "");
+                    setParams({ page: 1 });
+                  }}
                   options={[
                     { value: "", label: "All Styles" },
                     ...STYLE_OPTIONS.map((s) => ({
@@ -944,9 +961,10 @@ export default function NotificationsPage() {
               <div className="w-full sm:w-56">
                 <AppSelect
                   value={audienceFilter}
-                  onChange={(v) =>
-                    setAudienceFilter(v as NotificationAudience | "")
-                  }
+                  onChange={(v) => {
+                    setAudienceFilter(v as NotificationAudience | "");
+                    setParams({ page: 1 });
+                  }}
                   options={[
                     { value: "", label: "All Audiences" },
                     ...AUDIENCE_SELECT_OPTIONS,
@@ -957,7 +975,10 @@ export default function NotificationsPage() {
               {isAdmin && (
                 <button
                   type="button"
-                  onClick={() => setShowTrash((v) => !v)}
+                  onClick={() => {
+                    setShowTrash((v) => !v);
+                    setParams({ page: 1 });
+                  }}
                   className={`inline-flex items-center gap-1.5 h-9 px-3 rounded border text-xs font-medium cursor-pointer ${
                     showTrash
                       ? "border-rose-300 bg-rose-50 text-rose-700"

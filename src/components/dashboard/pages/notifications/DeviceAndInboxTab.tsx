@@ -120,6 +120,10 @@ export default function DeviceAndInboxTab() {
     useState<NotificationPermission | "unsupported">("default");
 
   const config = configRes?.data;
+  const isCurrentDeviceSubscribed = Boolean(
+    browserEndpoint &&
+      config?.myDevices.some((dev) => dev.endpoint === browserEndpoint),
+  );
 
   useEffect(() => {
     let active = true;
@@ -153,13 +157,18 @@ export default function DeviceAndInboxTab() {
       toast.error("Push VAPID keys are not configured on this server yet.");
       return;
     }
+    let subscribedLocally = false;
     try {
       const sub = await subscribeBrowserPush(config.vapidPublicKey);
+      subscribedLocally = true;
       await subscribePush(sub).unwrap();
       setBrowserEndpoint(sub.endpoint);
       setPermission("granted");
       toast.success(`Push enabled on ${sub.deviceLabel}`);
     } catch (err) {
+      if (subscribedLocally) {
+        await unsubscribeBrowserPush().catch(() => undefined);
+      }
       setPermission(getBrowserNotificationPermission());
       toast.error(
         err instanceof Error
@@ -180,8 +189,15 @@ export default function DeviceAndInboxTab() {
     }
   };
 
-  const handleRemoveDevice = async (subscriptionId: string) => {
+  const handleRemoveDevice = async (
+    subscriptionId: string,
+    endpoint?: string,
+  ) => {
     try {
+      if (endpoint && endpoint === browserEndpoint) {
+        await unsubscribeBrowserPush().catch(() => undefined);
+        setBrowserEndpoint(null);
+      }
       await unsubscribePush({ subscriptionId }).unwrap();
       toast.success("Device removed from push alerts");
     } catch (err) {
@@ -238,7 +254,7 @@ export default function DeviceAndInboxTab() {
               </p>
             </div>
 
-            {browserEndpoint ? (
+            {isCurrentDeviceSubscribed ? (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-medium shrink-0">
                 <CheckCircle2 className="w-3 h-3" /> Active Here
               </span>
@@ -295,7 +311,7 @@ export default function DeviceAndInboxTab() {
               )}
 
               <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
-                {!browserEndpoint ? (
+                {!isCurrentDeviceSubscribed ? (
                   <button
                     type="button"
                     disabled={
@@ -376,7 +392,9 @@ export default function DeviceAndInboxTab() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => handleRemoveDevice(dev.id)}
+                            onClick={() =>
+                              handleRemoveDevice(dev.id, dev.endpoint)
+                            }
                             title="Remove device"
                             className="p-1.5 rounded text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
                           >

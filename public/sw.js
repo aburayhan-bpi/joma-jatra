@@ -86,14 +86,19 @@ self.addEventListener("push", (event) => {
         }))
     : [];
 
+  const isSilent = Boolean(payload.silent);
+  const tagValue =
+    payload.tag || (payload.campaignId ? "jj-" + payload.campaignId : "jj-alert");
+
   const options = {
     body: payload.body || "",
     icon: payload.icon || "/icons/icon-192x192.png",
     badge: payload.badge || "/icons/icon-192x192.png",
-    tag: payload.tag || (payload.campaignId ? "jj-" + payload.campaignId : "jj-alert"),
-    renotify: Boolean(payload.tag),
+    tag: tagValue,
+    // Spec forbids setting renotify: true alongside silent: true (throws TypeError)
+    ...(isSilent ? {} : { renotify: Boolean(payload.tag) }),
     requireInteraction: Boolean(payload.requireInteraction),
-    silent: Boolean(payload.silent),
+    silent: isSilent,
     data: {
       campaignId: payload.campaignId || "",
       userId: payload.userId || "",
@@ -106,14 +111,14 @@ self.addEventListener("push", (event) => {
   if (payload.image) {
     options.image = payload.image;
   }
-  if (!payload.silent && Array.isArray(payload.vibrate)) {
+  if (!isSilent && Array.isArray(payload.vibrate)) {
     options.vibrate = payload.vibrate;
   }
   if (actions.length > 0) {
     options.actions = actions;
   }
 
-  const ackShown =
+  const sendShownAck = () =>
     payload.campaignId && payload.userId && payload.ackToken
       ? fetch("/api/v1/notifications/ack", {
           method: "POST",
@@ -128,7 +133,7 @@ self.addEventListener("push", (event) => {
       : Promise.resolve();
 
   event.waitUntil(
-    Promise.all([self.registration.showNotification(title, options), ackShown]),
+    self.registration.showNotification(title, options).then(sendShownAck),
   );
 });
 
@@ -147,7 +152,14 @@ self.addEventListener("notificationclick", (event) => {
     }
   }
 
-  const resolvedUrl = new URL(targetUrl, self.location.origin).href;
+  let resolvedUrl;
+  try {
+    resolvedUrl = new URL(targetUrl, self.location.origin);
+  } catch {
+    resolvedUrl = new URL("/dashboard/notifications", self.location.origin);
+  }
+
+  const isSameOrigin = resolvedUrl.origin === self.location.origin;
 
   const ackClicked =
     data.campaignId && data.userId && data.ackToken
@@ -163,24 +175,33 @@ self.addEventListener("notificationclick", (event) => {
         }).catch(() => undefined)
       : Promise.resolve();
 
-  const focusOrOpen = self.clients
-    .matchAll({ type: "window", includeUncontrolled: true })
-    .then((clientList) => {
-      for (const client of clientList) {
-        if ("focus" in client && client.url.startsWith(self.location.origin)) {
-          return client.focus().then((focused) => {
-            if (focused && "navigate" in focused) {
-              return focused.navigate(resolvedUrl);
+  const focusOrOpen = isSameOrigin
+    ? self.clients
+        .matchAll({ type: "window", includeUncontrolled: true })
+        .then((clientList) => {
+          for (const client of clientList) {
+            if ("focus" in client && client.url.startsWith(self.location.origin)) {
+              return client.focus().then((focused) => {
+                if (focused && "navigate" in focused) {
+                  return focused.navigate(resolvedUrl.href).catch(() => {
+                    if (self.clients.openWindow) {
+                      return self.clients.openWindow(resolvedUrl.href);
+                    }
+                    return undefined;
+                  });
+                }
+                return focused;
+              });
             }
-            return focused;
-          });
-        }
-      }
-      if (self.clients.openWindow) {
-        return self.clients.openWindow(resolvedUrl);
-      }
-      return undefined;
-    });
+          }
+          if (self.clients.openWindow) {
+            return self.clients.openWindow(resolvedUrl.href);
+          }
+          return undefined;
+        })
+    : self.clients.openWindow
+      ? self.clients.openWindow(resolvedUrl.href)
+      : Promise.resolve(undefined);
 
   event.waitUntil(Promise.all([ackClicked, focusOrOpen]));
 });

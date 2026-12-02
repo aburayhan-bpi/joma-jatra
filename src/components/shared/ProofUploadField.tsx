@@ -14,6 +14,23 @@ interface ProofUploadFieldProps {
   folder?: string;
 }
 
+function isRenderableProofUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return trimmed.length > 1;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
+      Boolean(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Simple proof image uploader connected to POST /api/v1/upload (Cloudinary).
  */
@@ -55,14 +72,19 @@ export default function ProofUploadField({
 
       {value ? (
         <div className="flex items-center gap-3 p-2.5 rounded-md border border-border bg-background">
-          <div className="relative w-14 h-14 rounded overflow-hidden border border-border shrink-0 bg-card">
-            <Image
-              src={value}
-              alt="Uploaded proof"
-              fill
-              sizes="56px"
-              className="object-cover"
-            />
+          <div className="relative w-14 h-14 rounded overflow-hidden border border-border shrink-0 bg-card flex items-center justify-center">
+            {isRenderableProofUrl(value) ? (
+              <Image
+                src={value.trim()}
+                alt="Uploaded proof"
+                fill
+                unoptimized
+                sizes="56px"
+                className="object-cover"
+              />
+            ) : (
+              <ImagePlus className="w-4 h-4 text-muted-foreground" />
+            )}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-foreground truncate">

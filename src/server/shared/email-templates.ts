@@ -1576,7 +1576,7 @@ export function buildCustomNotificationEmail(params: {
   const bodyHtml = escapeHtml(params.body).replace(/\r?\n/g, "<br />");
 
   const imageBlock = params.imageUrl?.trim()
-    ? `<tr><td style="padding:0 26px 18px 26px;"><img src="${escapeHtml(params.imageUrl.trim())}" alt="Notification banner" style="display:block;width:100%;height:auto;max-height:360px;object-fit:contain;background:#f8fafc;border-radius:4px;border:1px solid #e2e8f0;" /></td></tr>`
+    ? `<tr><td style="padding:0 26px 18px 26px;"><img src="${escapeHtml(toAbsUrl(params.imageUrl.trim()))}" alt="Notification banner" style="display:block;width:100%;height:auto;max-height:360px;object-fit:contain;background:#f8fafc;border-radius:4px;border:1px solid #e2e8f0;" /></td></tr>`
     : "";
 
   const ctaButtons = (params.actions || [])

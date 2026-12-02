@@ -92,7 +92,7 @@ const notificationCampaignSchema = new Schema<INotificationCampaignDocument>(
     },
     badgeText: { type: String, trim: true, maxlength: 40, default: "" },
     iconEmoji: { type: String, trim: true, maxlength: 16, default: "" },
-    imageUrl: { type: String, trim: true, maxlength: 500, default: "" },
+    imageUrl: { type: String, trim: true, maxlength: 1000, default: "" },
     clickUrl: { type: String, trim: true, maxlength: 300, default: "/dashboard" },
     actions: {
       type: [

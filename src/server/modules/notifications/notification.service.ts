@@ -13,6 +13,7 @@ import {
 } from "@/types/global";
 import crypto from "node:crypto";
 import mongoose from "mongoose";
+import { after } from "next/server";
 import { sendNotification, setVapidDetails } from "web-push";
 import { AuthUser } from "../../core/auth-guard";
 import { badRequest, forbidden, notFound } from "../../core/app-error";
@@ -146,12 +147,55 @@ export function verifyNotificationAckToken(
   userId: string,
   token: string,
 ): boolean {
-  const expected = signNotificationAckToken(campaignId, userId);
-  if (!token || token.length !== expected.length) return false;
-  return crypto.timingSafeEqual(
-    Buffer.from(expected, "utf8"),
-    Buffer.from(token, "utf8"),
+  if (!token) return false;
+  const expectedBuf = Buffer.from(
+    signNotificationAckToken(campaignId, userId),
+    "utf8",
   );
+  const tokenBuf = Buffer.from(token, "utf8");
+  if (tokenBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(expectedBuf, tokenBuf);
+}
+
+/**
+ * Ensures the JSON payload fits comfortably inside RFC 8291 Web Push (4 KB) limits,
+ * even for multi-byte UTF-8 languages (e.g., Bengali) and long banner URLs.
+ */
+function buildSafePushPayloadJson(payload: {
+  title: string;
+  body: string;
+  image?: string;
+  [key: string]: unknown;
+}): string {
+  const MAX_BYTES = 3800;
+  let candidate = { ...payload };
+  let serialized = JSON.stringify(candidate);
+  if (Buffer.byteLength(serialized, "utf8") <= MAX_BYTES) {
+    return serialized;
+  }
+
+  // First drop optional banner image if URL makes payload too large
+  if (candidate.image) {
+    const { image: _droppedImage, ...withoutImage } = candidate;
+    void _droppedImage;
+    candidate = withoutImage;
+    serialized = JSON.stringify(candidate);
+    if (Buffer.byteLength(serialized, "utf8") <= MAX_BYTES) {
+      return serialized;
+    }
+  }
+
+  // Iteratively trim body until UTF-8 byte length fits under 3800 bytes
+  let bodyStr = String(candidate.body || "");
+  while (
+    bodyStr.length > 20 &&
+    Buffer.byteLength(serialized, "utf8") > MAX_BYTES
+  ) {
+    bodyStr = bodyStr.slice(0, Math.max(20, Math.floor(bodyStr.length * 0.75)));
+    candidate = { ...candidate, body: `${bodyStr}…` };
+    serialized = JSON.stringify(candidate);
+  }
+  return serialized;
 }
 
 function getVibratePattern(style: NotificationStyle, silent: boolean) {
@@ -435,9 +479,14 @@ async function sendWebPushToSubscriptions(
         const msg = err instanceof Error ? err.message : "Push delivery failed";
         lastError = msg;
 
-        // Prune expired/revoked endpoints automatically to keep DB clean & fast
+        // Prune expired/revoked endpoints automatically, and deactivate permanent VAPID/auth failures
         if (statusCode === 404 || statusCode === 410) {
           await PushSubscriptionModel.deleteOne({ _id: sub._id });
+        } else if (statusCode === 401 || statusCode === 403 || statusCode === 400) {
+          await PushSubscriptionModel.updateOne(
+            { _id: sub._id },
+            { $set: { isActive: false, lastError: msg.slice(0, 200) } },
+          );
         } else {
           await PushSubscriptionModel.updateOne(
             { _id: sub._id },
@@ -572,18 +621,23 @@ async function dispatchCampaignRecipients(params: {
   } else if (resendMode === "SINGLE_USER" && singleUserId) {
     targetUsers = await UserModel.find({
       _id: toObjectId(singleUserId, "targetUserId"),
+      status: "ACTIVE" as const,
       isDeleted: false,
     })
       .select("name email role notificationPrefs")
       .lean<TargetUserLean[]>();
   } else {
     // FAILED_ONLY targets recipients whose push failed/no_device or email failed
+    const shouldPushCheck =
+      campaign.channel === "PUSH" || campaign.channel === "BOTH";
+    const shouldEmailCheck =
+      campaign.channel === "EMAIL" || campaign.channel === "BOTH";
     const retryIds = campaign.recipients
       .filter(
         (r) =>
-          r.pushStatus === "FAILED" ||
-          r.pushStatus === "NO_DEVICE" ||
-          r.emailStatus === "FAILED",
+          (shouldPushCheck &&
+            (r.pushStatus === "FAILED" || r.pushStatus === "NO_DEVICE")) ||
+          (shouldEmailCheck && r.emailStatus === "FAILED"),
       )
       .map((r) => r.userId);
     targetUsers =
@@ -599,7 +653,7 @@ async function dispatchCampaignRecipients(params: {
   }
 
   if (targetUsers.length === 0) {
-    return campaign;
+    return { campaign, sentTargets: 0 };
   }
 
   const userIds = targetUsers.map((u) => u._id);
@@ -622,8 +676,10 @@ async function dispatchCampaignRecipients(params: {
     campaign.channel === "EMAIL" || campaign.channel === "BOTH";
 
   const recipientMap = new Map<string, INotificationRecipientSubdoc>();
-  for (const existing of campaign.recipients) {
-    recipientMap.set(existing.userId.toString(), existing);
+  if (resendMode !== "ALL") {
+    for (const existing of campaign.recipients) {
+      recipientMap.set(existing.userId.toString(), existing);
+    }
   }
 
   await Promise.allSettled(
@@ -636,23 +692,38 @@ async function dispatchCampaignRecipients(params: {
       let pushStatus = existing?.pushStatus || "SKIPPED";
       let devicesTargeted = existing?.devicesTargeted || 0;
       let pushAcceptedCount = existing?.pushAcceptedCount || 0;
+      let pushShownAt = existing?.pushShownAt ?? null;
+      let clickedAt = existing?.clickedAt ?? null;
       let emailStatus = existing?.emailStatus || "SKIPPED";
       let emailSentAt = existing?.emailSentAt ?? null;
       let pushError: string | null = null;
       let emailError: string | null = null;
 
-      if (shouldPush) {
-        if (!allowAnnouncements && resendMode === "ALL") {
+      // On FAILED_ONLY, only retry push if push actually failed or had no device
+      const retryPushNeeded =
+        resendMode !== "FAILED_ONLY" ||
+        !existing ||
+        existing.pushStatus === "FAILED" ||
+        existing.pushStatus === "NO_DEVICE";
+
+      if (shouldPush && retryPushNeeded) {
+        if (!allowAnnouncements) {
           pushStatus = "SKIPPED";
+          devicesTargeted = 0;
+          pushAcceptedCount = 0;
+          pushShownAt = null;
+          clickedAt = null;
         } else {
           const userSubs = subsByUser.get(uid) || [];
           devicesTargeted = userSubs.length;
           if (userSubs.length === 0) {
             pushStatus = "NO_DEVICE";
             pushAcceptedCount = 0;
+            pushShownAt = null;
+            clickedAt = null;
           } else {
             const ackToken = signNotificationAckToken(campaignId, uid);
-            const pushPayload = JSON.stringify({
+            const pushPayload = buildSafePushPayloadJson({
               campaignId,
               userId: uid,
               ackToken,
@@ -674,6 +745,8 @@ async function dispatchCampaignRecipients(params: {
             pushAcceptedCount = res.acceptedCount;
             if (res.acceptedCount > 0) {
               pushStatus = "DISPATCHED";
+              pushShownAt = null;
+              clickedAt = null;
             } else {
               pushStatus = "FAILED";
               pushError = res.errorMessage;
@@ -682,7 +755,13 @@ async function dispatchCampaignRecipients(params: {
         }
       }
 
-      if (shouldEmail && targetUser.email) {
+      // On FAILED_ONLY, only retry email if email actually failed previously
+      const retryEmailNeeded =
+        resendMode !== "FAILED_ONLY" ||
+        !existing ||
+        existing.emailStatus === "FAILED";
+
+      if (shouldEmail && retryEmailNeeded && targetUser.email) {
         try {
           const mailSent = await sendEmail({
             to: targetUser.email,
@@ -724,8 +803,8 @@ async function dispatchCampaignRecipients(params: {
         emailStatus,
         devicesTargeted,
         pushAcceptedCount,
-        pushShownAt: existing?.pushShownAt ?? null,
-        clickedAt: existing?.clickedAt ?? null,
+        pushShownAt,
+        clickedAt,
         emailSentAt,
         lastError,
       };
@@ -760,7 +839,7 @@ async function dispatchCampaignRecipients(params: {
     campaign.lastSentAt = new Date();
     await campaign.save();
   }
-  return campaign;
+  return { campaign, sentTargets: targetUsers.length };
 }
 
 export async function createAndSendCampaign(
@@ -863,15 +942,20 @@ export async function listNotificationCampaigns(params: {
 
   return {
     items: items.map((doc) => serializeCampaign(doc, false)),
-    meta: buildPaginationMeta(pagination.page, pagination.limit, total),
+    meta: buildPaginationMeta(total, pagination.page, pagination.limit),
   };
 }
 
-export async function getNotificationCampaignDetails(id: string) {
+export async function getNotificationCampaignDetails(
+  id: string,
+  actor?: AuthUser,
+) {
   await connectDB();
-  const doc = await NotificationCampaignModel.findById(
-    toObjectId(id, "campaignId"),
-  )
+  const filter: Record<string, unknown> = { _id: toObjectId(id, "campaignId") };
+  if (actor && actor.role !== "ADMIN") {
+    filter.isDeleted = false;
+  }
+  const doc = await NotificationCampaignModel.findOne(filter)
     .populate("sentBy", "name email role")
     .lean();
 
@@ -944,43 +1028,61 @@ export async function updateAndMaybeResendCampaign(
   if (input.silent !== undefined) campaign.silent = input.silent;
 
   const resendMode = input.resendMode || "NONE";
+  let didDispatch = resendMode === "NONE";
+
   if (resendMode === "SINGLE_USER" && input.targetUserId) {
-    // Atomic increment avoids Mongoose full-array overwrite races on parallel single-user resends
-    await NotificationCampaignModel.updateOne(
-      { _id: campaign._id },
-      { $inc: { dispatchCount: 1 } },
-    );
-    await dispatchCampaignRecipients({
+    // Save any campaign field edits before atomic recipient dispatch
+    if (campaign.isModified()) {
+      await campaign.save();
+    }
+    const result = await dispatchCampaignRecipients({
       campaign,
       actor,
       origin,
       resendMode,
       singleUserId: input.targetUserId,
     });
+    if (result.sentTargets > 0) {
+      await NotificationCampaignModel.updateOne(
+        { _id: campaign._id },
+        { $inc: { dispatchCount: 1 } },
+      );
+      didDispatch = true;
+    }
   } else if (resendMode !== "NONE") {
-    campaign.dispatchCount = (campaign.dispatchCount || 1) + 1;
-    await campaign.save();
-    await dispatchCampaignRecipients({
+    if (campaign.isModified()) {
+      await campaign.save();
+    }
+    const result = await dispatchCampaignRecipients({
       campaign,
       actor,
       origin,
       resendMode,
       singleUserId: input.targetUserId,
     });
+    if (result.sentTargets > 0) {
+      await NotificationCampaignModel.updateOne(
+        { _id: campaign._id },
+        { $inc: { dispatchCount: 1 } },
+      );
+      didDispatch = true;
+    }
   } else {
     await campaign.save();
   }
 
-  await logActivity({
-    entityType: "NOTIFICATION",
-    entityId: campaign._id,
-    action: "UPDATED",
-    summary:
-      resendMode === "NONE"
-        ? `${actor.name} updated notification "${campaign.title}"`
-        : `${actor.name} resent (${resendMode}) notification "${campaign.title}"`,
-    performedBy: actor.id,
-  });
+  if (didDispatch) {
+    await logActivity({
+      entityType: "NOTIFICATION",
+      entityId: campaign._id,
+      action: "UPDATED",
+      summary:
+        resendMode === "NONE"
+          ? `${actor.name} updated notification "${campaign.title}"`
+          : `${actor.name} resent (${resendMode}) notification "${campaign.title}"`,
+      performedBy: actor.id,
+    });
+  }
 
   const populated = await NotificationCampaignModel.findById(campaign._id)
     .populate("sentBy", "name email role")
@@ -1127,6 +1229,20 @@ export async function listMyNotificationInbox(
 
   const [docs, total] = await Promise.all([
     NotificationCampaignModel.find(filter)
+      .select({
+        title: 1,
+        body: 1,
+        style: 1,
+        badgeText: 1,
+        iconEmoji: 1,
+        imageUrl: 1,
+        clickUrl: 1,
+        actions: 1,
+        sentBy: 1,
+        lastSentAt: 1,
+        createdAt: 1,
+        recipients: { $elemMatch: { userId: actorObjId } },
+      })
       .sort({ lastSentAt: -1, createdAt: -1 })
       .skip(pagination.skip)
       .limit(pagination.limit)
@@ -1136,9 +1252,7 @@ export async function listMyNotificationInbox(
   ]);
 
   const items = docs.map((doc) => {
-    const rec = (doc.recipients || []).find(
-      (r) => r.userId.toString() === actor.id,
-    );
+    const rec = (doc.recipients || [])[0];
     return {
       id: doc._id.toString(),
       title: doc.title,
@@ -1160,7 +1274,7 @@ export async function listMyNotificationInbox(
 
   return {
     items,
-    meta: buildPaginationMeta(pagination.page, pagination.limit, total),
+    meta: buildPaginationMeta(total, pagination.page, pagination.limit),
   };
 }
 
@@ -1257,81 +1371,90 @@ export async function dispatchAutoEventPush(params: {
   vars: Record<string, string | number>;
   clickUrl?: string;
 }): Promise<void> {
-  try {
-    const vapid = getVapidConfig();
-    if (!vapid.configured || params.recipientUserIds.length === 0) {
-      return;
-    }
+  const run = async () => {
+    try {
+      const vapid = getVapidConfig();
+      if (!vapid.configured || params.recipientUserIds.length === 0) {
+        return;
+      }
 
-    await connectDB();
-    const rules = await getAutoNotificationRules();
-    const rule = rules.find((r) => r.key === params.eventKey);
-    if (!rule || !rule.enabled) {
-      return;
-    }
+      await connectDB();
+      const rules = await getAutoNotificationRules();
+      const rule = rules.find((r) => r.key === params.eventKey);
+      if (!rule || !rule.enabled) {
+        return;
+      }
 
-    const prefFieldMap: Record<
-      AutoNotificationEventKey,
-      keyof INotificationPreferences
-    > = {
-      DEPOSIT_SUBMITTED: "allowApprovals",
-      RETURN_REQUESTED: "allowApprovals",
-      DEPOSIT_REVIEWED: "allowTransactions",
-      RETURN_REVIEWED: "allowTransactions",
-      ACCOUNT_CHARGE: "allowCharges",
-      GROUP_MISSION: "allowMilestones",
-      SECURITY_ALERT: "allowAnnouncements",
-    };
-    const prefField = prefFieldMap[params.eventKey];
+      const prefFieldMap: Record<
+        AutoNotificationEventKey,
+        keyof INotificationPreferences
+      > = {
+        DEPOSIT_SUBMITTED: "allowApprovals",
+        RETURN_REQUESTED: "allowApprovals",
+        DEPOSIT_REVIEWED: "allowTransactions",
+        RETURN_REVIEWED: "allowTransactions",
+        ACCOUNT_CHARGE: "allowCharges",
+        GROUP_MISSION: "allowMilestones",
+        SECURITY_ALERT: "allowAnnouncements",
+      };
+      const prefField = prefFieldMap[params.eventKey];
 
-    const targetIds = params.recipientUserIds.map((id) =>
-      typeof id === "string" ? toObjectId(id, "userId") : id,
-    );
+      const targetIds = params.recipientUserIds.map((id) =>
+        typeof id === "string" ? toObjectId(id, "userId") : id,
+      );
 
-    const eligibleUsers = await UserModel.find({
-      _id: { $in: targetIds },
-      status: "ACTIVE",
-      isDeleted: false,
-    })
-      .select("_id notificationPrefs")
-      .lean();
-
-    const allowedIds = eligibleUsers
-      .filter((u) => {
-        const prefs = {
-          ...DEFAULT_NOTIFICATION_PREFS,
-          ...(u.notificationPrefs || {}),
-        };
-        return prefs[prefField] !== false;
+      const eligibleUsers = await UserModel.find({
+        _id: { $in: targetIds },
+        status: "ACTIVE",
+        isDeleted: false,
       })
-      .map((u) => u._id);
+        .select("_id notificationPrefs")
+        .lean();
 
-    if (allowedIds.length === 0) {
-      return;
+      const allowedIds = eligibleUsers
+        .filter((u) => {
+          const prefs = {
+            ...DEFAULT_NOTIFICATION_PREFS,
+            ...(u.notificationPrefs || {}),
+          };
+          return prefs[prefField] !== false;
+        })
+        .map((u) => u._id);
+
+      if (allowedIds.length === 0) {
+        return;
+      }
+
+      const subs = await PushSubscriptionModel.find({
+        userId: { $in: allowedIds },
+        isActive: true,
+      }).lean();
+
+      if (subs.length === 0) {
+        return;
+      }
+
+      const payload = buildSafePushPayloadJson({
+        title: interpolateTemplate(rule.titleTemplate, params.vars),
+        body: interpolateTemplate(rule.bodyTemplate, params.vars),
+        icon: "/icons/icon-192x192.png",
+        badge: "/icons/icon-192x192.png",
+        tag: `jj-event-${params.eventKey.toLowerCase()}`,
+        url: params.clickUrl || "/dashboard",
+        vibrate:
+          params.eventKey === "SECURITY_ALERT" ? [200, 100, 200] : [130],
+      });
+
+      await sendWebPushToSubscriptions(subs, payload);
+    } catch (err) {
+      console.warn("[JomaJatra Push] Auto event push skipped:", err);
     }
+  };
 
-    const subs = await PushSubscriptionModel.find({
-      userId: { $in: allowedIds },
-      isActive: true,
-    }).lean();
-
-    if (subs.length === 0) {
-      return;
-    }
-
-    const payload = JSON.stringify({
-      title: interpolateTemplate(rule.titleTemplate, params.vars),
-      body: interpolateTemplate(rule.bodyTemplate, params.vars),
-      icon: "/icons/icon-192x192.png",
-      badge: "/icons/icon-192x192.png",
-      tag: `jj-event-${params.eventKey.toLowerCase()}`,
-      url: params.clickUrl || "/dashboard",
-      vibrate:
-        params.eventKey === "SECURITY_ALERT" ? [200, 100, 200] : [130],
-    });
-
-    await sendWebPushToSubscriptions(subs, payload);
-  } catch (err) {
-    console.warn("[JomaJatra Push] Auto event push skipped:", err);
+  // Schedule with Next.js after() so Vercel Serverless keeps the function alive until push finishes
+  try {
+    after(run);
+  } catch {
+    await run();
   }
 }

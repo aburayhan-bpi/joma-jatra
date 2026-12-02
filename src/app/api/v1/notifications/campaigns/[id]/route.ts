@@ -9,9 +9,9 @@ import {
 import { updateNotificationCampaignSchema } from "@/server/modules/notifications/notification.validation";
 
 export const GET = withErrorHandler<{ id: string }>(async (req, context) => {
-  await requireAuth(req, ["ADMIN", "CASHIER"]);
+  const actor = await requireAuth(req, ["ADMIN", "CASHIER"]);
   const { id } = await context.params;
-  const data = await getNotificationCampaignDetails(id);
+  const data = await getNotificationCampaignDetails(id, actor);
 
   return sendResponse({
     statusCode: 200,

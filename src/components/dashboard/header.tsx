@@ -58,9 +58,12 @@ export function Header({
 
   const handleInstallApp = async () => {
     if (!installPrompt) return;
-    await installPrompt.prompt();
-    const choice = await installPrompt.userChoice;
-    if (choice.outcome === "accepted") {
+    try {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+    } catch {
+      // Ignore user prompt cancellations / single-use prompt failures
+    } finally {
       setInstallPrompt(null);
     }
   };

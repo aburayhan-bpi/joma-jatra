@@ -86,8 +86,30 @@ export async function subscribeBrowserPush(vapidPublicKey: string): Promise<{
     );
   }
 
-  await navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-  const registration = await navigator.serviceWorker.ready;
+  try {
+    await navigator.serviceWorker.register("/sw.js");
+  } catch {
+    throw new Error(
+      "Could not register notification service worker on this browser.",
+    );
+  }
+
+  const timeoutPromise = new Promise<never>((_, reject) =>
+    setTimeout(
+      () =>
+        reject(
+          new Error(
+            "Notification service worker took too long to activate. Please reload and try again.",
+          ),
+        ),
+      6000,
+    ),
+  );
+
+  const registration = await Promise.race([
+    navigator.serviceWorker.ready,
+    timeoutPromise,
+  ]);
   await registration.update().catch(() => undefined);
   let subscription = await registration.pushManager.getSubscription();
   if (!subscription) {

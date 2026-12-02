@@ -7,10 +7,11 @@ import {
   useGetAutoNotificationRulesQuery,
   useUpdateAutoNotificationRulesMutation,
 } from "@/redux/api/notifications/notificationsApi";
+import { AutoNotificationEventKey } from "@/types/backend";
 import { IAutoNotificationRule } from "@/types/global";
 import { getApiErrorMessage } from "@/utils/formatMoney";
-import { Save, SlidersHorizontal } from "lucide-react";
-import { useState } from "react";
+import { RefreshCw, Save, SlidersHorizontal } from "lucide-react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 /**
@@ -18,29 +19,44 @@ import { toast } from "sonner";
  * (Deposit Submitted/Reviewed, Return Requested/Reviewed, Charges, Mission, Security).
  */
 export default function AutoRulesTab() {
-  const { data: res, isLoading } = useGetAutoNotificationRulesQuery();
+  const {
+    data: res,
+    isLoading,
+    isError,
+    refetch,
+  } = useGetAutoNotificationRulesQuery();
   const [updateRules, { isLoading: isSaving }] =
     useUpdateAutoNotificationRulesMutation();
 
-  const [draftRules, setDraftRules] = useState<IAutoNotificationRule[] | null>(
-    null,
-  );
-  const rules = draftRules ?? res?.data ?? [];
+  const [editsByKey, setEditsByKey] = useState<
+    Partial<Record<AutoNotificationEventKey, Partial<IAutoNotificationRule>>>
+  >({});
+
+  const rules = useMemo(() => {
+    const serverRules = res?.data || [];
+    return serverRules.map((rule) => ({
+      ...rule,
+      ...(editsByKey[rule.key] || {}),
+    }));
+  }, [res?.data, editsByKey]);
+
+  const hasUnsavedChanges = Object.keys(editsByKey).length > 0;
 
   const updateRule = (
-    idx: number,
+    key: AutoNotificationEventKey,
     patch: Partial<IAutoNotificationRule>,
   ) => {
-    setDraftRules((prev) => {
-      const base = prev ?? res?.data ?? [];
-      return base.map((rule, i) => (i === idx ? { ...rule, ...patch } : rule));
-    });
+    setEditsByKey((prev) => ({
+      ...prev,
+      [key]: { ...(prev[key] || {}), ...patch },
+    }));
   };
 
   const handleSave = async () => {
+    if (rules.length === 0) return;
     try {
       await updateRules({ rules }).unwrap();
-      setDraftRules(null);
+      setEditsByKey({});
       toast.success("Auto-notification rules saved");
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to update auto-rules"));
@@ -51,6 +67,21 @@ export default function AutoRulesTab() {
     return (
       <div className="py-12 flex justify-center">
         <InlineLoader />
+      </div>
+    );
+  }
+
+  if (isError || (!res?.data && rules.length === 0)) {
+    return (
+      <div className="rounded-md border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800 flex flex-wrap items-center justify-between gap-2">
+        <span>Could not load auto-notification rules from the server.</span>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded border border-rose-300 bg-white text-rose-800 font-medium hover:bg-rose-100 cursor-pointer"
+        >
+          <RefreshCw className="w-3.5 h-3.5" /> Retry
+        </button>
       </div>
     );
   }
@@ -75,19 +106,30 @@ export default function AutoRulesTab() {
             auto-fill dynamically.
           </p>
         </div>
-        <button
-          type="button"
-          disabled={isSaving}
-          onClick={handleSave}
-          className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark disabled:opacity-50 transition-colors cursor-pointer shrink-0 w-full sm:w-auto"
-        >
-          <Save className="w-3.5 h-3.5" />
-          {isSaving ? "Saving..." : "Save Auto Rules"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
+          {hasUnsavedChanges && (
+            <button
+              type="button"
+              onClick={() => setEditsByKey({})}
+              className="inline-flex items-center justify-center h-9 px-3 rounded border border-border bg-background text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer flex-1 sm:flex-initial"
+            >
+              Discard
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={isSaving || rules.length === 0}
+            onClick={handleSave}
+            className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark disabled:opacity-50 transition-colors cursor-pointer flex-1 sm:flex-initial"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {isSaving ? "Saving..." : "Save Auto Rules"}
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {rules.map((rule, idx) => (
+        {rules.map((rule) => (
           <div
             key={rule.key}
             className="min-w-0 rounded border border-border bg-background p-4 space-y-3"
@@ -105,7 +147,9 @@ export default function AutoRulesTab() {
                 type="button"
                 role="switch"
                 aria-checked={rule.enabled}
-                onClick={() => updateRule(idx, { enabled: !rule.enabled })}
+                onClick={() =>
+                  updateRule(rule.key, { enabled: !rule.enabled })
+                }
                 className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer ${
                   rule.enabled
                     ? "border-primary bg-primary"
@@ -129,7 +173,7 @@ export default function AutoRulesTab() {
                   type="text"
                   value={rule.titleTemplate}
                   onChange={(e) =>
-                    updateRule(idx, { titleTemplate: e.target.value })
+                    updateRule(rule.key, { titleTemplate: e.target.value })
                   }
                   maxLength={120}
                   className="h-8 text-xs bg-card"
@@ -143,7 +187,7 @@ export default function AutoRulesTab() {
                   rows={2}
                   value={rule.bodyTemplate}
                   onChange={(e) =>
-                    updateRule(idx, { bodyTemplate: e.target.value })
+                    updateRule(rule.key, { bodyTemplate: e.target.value })
                   }
                   maxLength={320}
                   className="text-xs bg-card min-h-[60px]"

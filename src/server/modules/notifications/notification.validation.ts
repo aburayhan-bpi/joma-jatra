@@ -12,7 +12,10 @@ const safeAppUrlSchema = z
   .trim()
   .max(300)
   .refine(
-    (v) => v === "" || v.startsWith("/") || v.startsWith("https://"),
+    (v) =>
+      v === "" ||
+      (v.startsWith("/") && !v.startsWith("//")) ||
+      v.startsWith("https://"),
     "Destination URL must be an internal path (e.g. /dashboard) or https URL",
   );
 
@@ -77,26 +80,44 @@ export const createNotificationCampaignSchema = z
     },
   );
 
-export const updateNotificationCampaignSchema = z.object({
-  title: z.string().trim().min(2).max(140).optional(),
-  body: z.string().trim().min(2).max(1000).optional(),
-  style: z.enum(NOTIFICATION_STYLES).optional(),
-  badgeText: z.string().trim().max(40).optional(),
-  iconEmoji: z.string().trim().max(16).optional(),
-  imageUrl: safeImageUrlSchema.optional(),
-  clickUrl: safeAppUrlSchema.optional(),
-  actions: z.array(notificationActionSchema).max(2).optional(),
-  audience: z.enum(NOTIFICATION_AUDIENCES).optional(),
-  targetUserIds: z.array(z.string().trim()).optional(),
-  channel: z.enum(NOTIFICATION_CHANNELS).optional(),
-  requireInteraction: z.boolean().optional(),
-  silent: z.boolean().optional(),
-  resendMode: z
-    .enum(["NONE", "ALL", "FAILED_ONLY", "SINGLE_USER"])
-    .optional()
-    .default("NONE"),
-  targetUserId: z.string().trim().optional(),
-});
+export const updateNotificationCampaignSchema = z
+  .object({
+    title: z.string().trim().min(2).max(140).optional(),
+    body: z.string().trim().min(2).max(1000).optional(),
+    style: z.enum(NOTIFICATION_STYLES).optional(),
+    badgeText: z.string().trim().max(40).optional(),
+    iconEmoji: z.string().trim().max(16).optional(),
+    imageUrl: safeImageUrlSchema.optional(),
+    clickUrl: safeAppUrlSchema.optional(),
+    actions: z.array(notificationActionSchema).max(2).optional(),
+    audience: z.enum(NOTIFICATION_AUDIENCES).optional(),
+    targetUserIds: z.array(z.string().trim()).optional(),
+    channel: z.enum(NOTIFICATION_CHANNELS).optional(),
+    requireInteraction: z.boolean().optional(),
+    silent: z.boolean().optional(),
+    resendMode: z
+      .enum(["NONE", "ALL", "FAILED_ONLY", "SINGLE_USER"])
+      .optional()
+      .default("NONE"),
+    targetUserId: z.string().trim().optional(),
+  })
+  .refine(
+    (data) =>
+      data.audience !== "CUSTOM_USERS" ||
+      (data.targetUserIds && data.targetUserIds.length > 0),
+    {
+      message: "Please select at least one recipient member",
+      path: ["targetUserIds"],
+    },
+  )
+  .refine(
+    (data) =>
+      data.resendMode !== "SINGLE_USER" || Boolean(data.targetUserId),
+    {
+      message: "targetUserId is required when resending to a single member",
+      path: ["targetUserId"],
+    },
+  );
 
 export const notificationAckSchema = z.object({
   campaignId: z.string().trim().min(1),

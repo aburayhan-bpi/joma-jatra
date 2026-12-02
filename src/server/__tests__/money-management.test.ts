@@ -46,6 +46,7 @@ import {
 import {
   createNotificationCampaignSchema,
   updateAutoRulesSchema,
+  updateNotificationCampaignSchema,
 } from "../modules/notifications/notification.validation";
 import {
   signNotificationAckToken,
@@ -1135,6 +1136,26 @@ describe("Domain Zod Validations", () => {
       }).success,
     ).toBe(false);
 
+    // Reject protocol-relative open redirects and require targetUserId on SINGLE_USER
+    expect(
+      createNotificationCampaignSchema.safeParse({
+        title: "Open Redirect Test",
+        body: "Should reject //evil.com",
+        clickUrl: "//evil.com",
+      }).success,
+    ).toBe(false);
+    expect(
+      updateNotificationCampaignSchema.safeParse({
+        resendMode: "SINGLE_USER",
+      }).success,
+    ).toBe(false);
+    expect(
+      updateNotificationCampaignSchema.safeParse({
+        audience: "CUSTOM_USERS",
+        targetUserIds: [],
+      }).success,
+    ).toBe(false);
+
     expect(
       updateAutoRulesSchema.safeParse({
         rules: [
@@ -1158,6 +1179,10 @@ describe("Domain Zod Validations", () => {
     expect(verifyNotificationAckToken("camp123", "user456", "tampered")).toBe(
       false,
     );
+    // Multi-byte UTF-8 64-char token must safely return false instead of throwing RangeError
+    expect(
+      verifyNotificationAckToken("camp123", "user456", "é".repeat(64)),
+    ).toBe(false);
 
     const customEmail = buildCustomNotificationEmail({
       recipientName: "Tariq",
@@ -1166,12 +1191,18 @@ describe("Domain Zod Validations", () => {
       style: "NUDGE",
       badgeText: "Due Soon",
       iconEmoji: "⏰",
+      imageUrl: "/joma-jatra.png",
       actions: [{ title: "Pay Now", url: "/dashboard/deposits?action=new" }],
       senderName: "Rayhan",
       appBaseUrl: "https://joma-jatra.vercel.app",
     });
     expect(customEmail.subject).toContain("Deposit Reminder");
     expect(customEmail.html).toContain("Due Soon");
-    expect(customEmail.html).toContain("https://joma-jatra.vercel.app/dashboard/deposits?action=new");
+    expect(customEmail.html).toContain(
+      "https://joma-jatra.vercel.app/joma-jatra.png",
+    );
+    expect(customEmail.html).toContain(
+      "https://joma-jatra.vercel.app/dashboard/deposits?action=new",
+    );
   });
 });
