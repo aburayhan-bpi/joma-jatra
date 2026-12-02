@@ -65,6 +65,7 @@ import {
   computeExcelColumnWidths,
   wrapTextToLines,
 } from "../../utils/exportStatements";
+import { parsePaymentSms } from "../../utils/parsePaymentSms";
 
 describe("Accounting Reconciliation & Account Balance Math", () => {
   it("computes single account balance accurately across deposits, returns, transfers, and charges", () => {
@@ -988,5 +989,49 @@ describe("Domain Zod Validations", () => {
     expect(newMailNotice.subject).toContain("Updated");
     expect(newMailNotice.text).toContain("old@jomajatra.app");
     expect(newMailNotice.html).toContain("Email Updated");
+
+    // 8. Bangladeshi MFS SMS parser extracts amount/TrxID/method and skips Fee & Balance
+    const bkashSms = parsePaymentSms(
+      "You have sent Tk 1,250.00 to 01700000001 via bKash. Fee Tk 5.00. Balance Tk 9,500.00. TrxID BK9X72KL01 at 02/12/2026 10:30.",
+    );
+    expect(bkashSms).toEqual({
+      amount: 1250,
+      trxId: "BK9X72KL01",
+      method: "BKASH",
+      hasAnyMatch: true,
+    });
+
+    const nagadSms = parsePaymentSms(
+      "Money Sent. Fee: Tk 0.00. Balance: Tk 4,200.00. Amount: Tk 500.00 Receiver: 01800000002 TxnID: 72ab9c1d via Nagad.",
+    );
+    expect(nagadSms).toEqual({
+      amount: 500,
+      trxId: "72AB9C1D",
+      method: "NAGAD",
+      hasAnyMatch: true,
+    });
+
+    const rocketSms = parsePaymentSms(
+      "DBBL Rocket Cash-In from A/C 01711000000 Tk 300.00 TxnId: 4590123456. Balance Tk 1,300.00.",
+    );
+    expect(rocketSms).toEqual({
+      amount: 300,
+      trxId: "4590123456",
+      method: "ROCKET",
+      hasAnyMatch: true,
+    });
+
+    const feeOnly = parsePaymentSms("Fee Tk 10.00 Balance Tk 500.00");
+    expect(feeOnly.amount).toBeNull();
+
+    const bankSms = parsePaymentSms(
+      "BEFTN Bank Transfer Amount: BDT 2,500.00 Transaction ID: BFTN990122",
+    );
+    expect(bankSms).toEqual({
+      amount: 2500,
+      trxId: "BFTN990122",
+      method: "BANK_TRANSFER",
+      hasAnyMatch: true,
+    });
   });
 });

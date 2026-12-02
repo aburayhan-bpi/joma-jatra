@@ -17,6 +17,34 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#f6faf7",
     theme_color: "#046c4e",
     categories: ["finance", "productivity"],
+    shortcuts: [
+      {
+        name: "Quick Deposit",
+        short_name: "Deposit",
+        description: "Submit a new group savings deposit",
+        url: "/dashboard/deposits?action=new",
+        icons: [
+          {
+            src: "/icons/icon-192x192.png",
+            sizes: "192x192",
+            type: "image/png",
+          },
+        ],
+      },
+      {
+        name: "Monthly Sheet",
+        short_name: "Sheet",
+        description: "View monthly group savings progress",
+        url: "/dashboard/monthly-sheet",
+        icons: [
+          {
+            src: "/icons/icon-192x192.png",
+            sizes: "192x192",
+            type: "image/png",
+          },
+        ],
+      },
+    ],
     icons: [
       {
         src: "/icons/icon-192x192.png",

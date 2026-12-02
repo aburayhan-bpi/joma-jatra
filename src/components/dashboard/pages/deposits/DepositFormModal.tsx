@@ -6,6 +6,7 @@ import CopyButton from "@/components/shared/CopyButton";
 import CustomModal from "@/components/shared/CustomModal";
 import ProofUploadField from "@/components/shared/ProofUploadField";
 import { useGetPaymentAccountsQuery } from "@/redux/api/accounts/accountsApi";
+import { useGetDashboardSummaryQuery } from "@/redux/api/dashboard/dashboardApi";
 import {
   useCreateDepositMutation,
   useUpdateDepositMutation,
@@ -19,10 +20,15 @@ import {
   getApiErrorMessage,
   getCurrentYearMonth,
   getPaymentMethodLabel,
+  roundCurrency,
   toDateInputValue,
 } from "@/utils/formatMoney";
+import { parsePaymentSms } from "@/utils/parsePaymentSms";
+import { ClipboardPaste, Target } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+
+const QUICK_AMOUNT_STEPS = [50, 100, 200, 500, 1000] as const;
 
 interface DepositFormModalProps {
   isOpen: boolean;
@@ -75,6 +81,8 @@ function DepositForm({
   const [proofImage, setProofImage] = useState(editingDeposit?.proofImage || "");
   const [note, setNote] = useState(editingDeposit?.note || "");
   const [editReason, setEditReason] = useState("");
+  const [showSmsPasteBox, setShowSmsPasteBox] = useState(false);
+  const [smsText, setSmsText] = useState("");
 
   const allAccounts = accountsRes?.data || [];
   const originalAccountId =
@@ -89,6 +97,64 @@ function DepositForm({
 
   const hasActiveCashier = Boolean(user?.hasActiveCashier);
   const isSelfEntry = !memberId || memberId === user?.id;
+  const { data: summaryRes } = useGetDashboardSummaryQuery(undefined, {
+    skip: isEditing || !isSelfEntry,
+  });
+  const personalGoalRemaining = roundCurrency(
+    summaryRes?.data?.mySavings?.personalGoalRemaining || 0,
+  );
+
+  const applyParsedSms = (rawSms: string): boolean => {
+    const parsed = parsePaymentSms(rawSms);
+    if (!parsed.hasAnyMatch) {
+      return false;
+    }
+
+    const filledParts: string[] = [];
+    if (parsed.amount !== null) {
+      setAmount(String(parsed.amount));
+      filledParts.push(`৳${parsed.amount}`);
+    }
+    if (parsed.trxId) {
+      setTrxId(parsed.trxId);
+      filledParts.push(parsed.trxId);
+    }
+    if (parsed.method) {
+      const matchedAccount = accounts.find((a) => a.method === parsed.method);
+      if (matchedAccount) {
+        setPaymentAccountId(matchedAccount.id);
+        filledParts.push(matchedAccount.accountName);
+      }
+    }
+
+    if (filledParts.length > 0) {
+      toast.success(`Filled from SMS: ${filledParts.join(" • ")}`);
+      setSmsText("");
+      setShowSmsPasteBox(false);
+      return true;
+    }
+    return false;
+  };
+
+  const handleClipboardSmsPaste = async () => {
+    if (typeof navigator !== "undefined" && navigator.clipboard?.readText) {
+      try {
+        const clipText = await navigator.clipboard.readText();
+        if (clipText && applyParsedSms(clipText)) {
+          return;
+        }
+      } catch {
+        // Fallback smoothly to manual inline paste input when browser restricts clipboard
+      }
+    }
+    setShowSmsPasteBox((prev) => !prev);
+  };
+
+  const handleAddQuickAmount = (step: number) => {
+    const current = Number(amount);
+    const next = roundCurrency((Number.isFinite(current) && current > 0 ? current : 0) + step);
+    setAmount(String(next));
+  };
   const creationPolicy = user
     ? resolveDepositCreationPolicy({
         actorRole: user.role,
@@ -209,6 +275,31 @@ function DepositForm({
         </div>
       </div>
 
+      {!isEditing && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {QUICK_AMOUNT_STEPS.map((step) => (
+            <button
+              key={step}
+              type="button"
+              onClick={() => handleAddQuickAmount(step)}
+              className="px-2.5 py-1 rounded border border-border bg-muted/40 hover:bg-primary/10 hover:border-primary/40 hover:text-primary text-[11px] font-medium font-money text-foreground transition-colors cursor-pointer"
+            >
+              +৳{step.toLocaleString("en-IN")}
+            </button>
+          ))}
+          {isSelfEntry && personalGoalRemaining > 0 && (
+            <button
+              type="button"
+              onClick={() => setAmount(String(personalGoalRemaining))}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#b9dacb] bg-[#e9f4ef] hover:bg-[#d8ede3] text-[11px] font-semibold font-money text-[#046c4e] transition-colors cursor-pointer"
+            >
+              <Target className="w-3 h-3 shrink-0" />
+              Complete Goal (৳{personalGoalRemaining.toLocaleString("en-IN")})
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div className="space-y-1.5">
           <label className="block text-xs font-medium text-text-description">
@@ -271,9 +362,47 @@ function DepositForm({
       )}
 
       <div className="space-y-1.5">
-        <label className="block text-xs font-medium text-text-description">
-          Transaction ID / TrxID (Optional for Cash)
-        </label>
+        <div className="flex items-center justify-between gap-2">
+          <label className="block text-xs font-medium text-text-description">
+            Transaction ID / TrxID (Optional for Cash)
+          </label>
+          {!isEditing && (
+            <button
+              type="button"
+              onClick={handleClipboardSmsPaste}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:text-brand-dark cursor-pointer"
+            >
+              <ClipboardPaste className="w-3 h-3" />
+              Paste Payment SMS
+            </button>
+          )}
+        </div>
+
+        {!isEditing && showSmsPasteBox && (
+          <input
+            type="text"
+            autoFocus
+            placeholder="Paste bKash, Nagad, or Rocket confirmation SMS here..."
+            value={smsText}
+            onPaste={(e) => {
+              const pasted = e.clipboardData.getData("text");
+              if (pasted) {
+                e.preventDefault();
+                setSmsText(pasted);
+                if (!applyParsedSms(pasted)) {
+                  toast.info("Could not detect Amount or TrxID in that text");
+                }
+              }
+            }}
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              setSmsText(nextVal);
+              applyParsedSms(nextVal);
+            }}
+            className="w-full h-9 px-3 rounded border border-primary/40 bg-primary/5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/15"
+          />
+        )}
+
         <input
           type="text"
           placeholder="e.g. BK9X72KL01"
