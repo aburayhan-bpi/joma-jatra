@@ -250,10 +250,27 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
           icon={<HandCoins className="w-[18px] h-[18px]" />}
           tone="indigo"
           subtext={
+            (member.financialSummary.totalDonatedWaived || 0) > 0 ||
             (member.financialSummary.totalCharges || 0) > 0 ? (
-              <span className="font-money text-gold-dark">
-                Charges deducted:{" "}
-                {formatTaka(member.financialSummary.totalCharges)}
+              <span className="font-money text-xs space-y-0.5 block">
+                {(member.financialSummary.totalDonatedWaived || 0) > 0 && (
+                  <span className="block text-muted-foreground">
+                    Cash returned:{" "}
+                    {formatTaka(
+                      Math.max(
+                        0,
+                        member.financialSummary.totalReturned -
+                          (member.financialSummary.totalDonatedWaived || 0),
+                      ),
+                    )}
+                  </span>
+                )}
+                {(member.financialSummary.totalCharges || 0) > 0 && (
+                  <span className="block text-gold-dark">
+                    Charges deducted:{" "}
+                    {formatTaka(member.financialSummary.totalCharges)}
+                  </span>
+                )}
               </span>
             ) : undefined
           }

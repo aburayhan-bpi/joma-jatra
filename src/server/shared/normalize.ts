@@ -25,6 +25,14 @@ export function formatYearMonth(date: Date): string {
 }
 
 /**
+ * Returns the 1-31 calendar day of month in Asia/Dhaka (UTC+6).
+ */
+export function getDhakaDayOfMonth(date: Date): number {
+  const bd = new Date(date.getTime() + BD_OFFSET_MS);
+  return bd.getUTCDate();
+}
+
+/**
  * Rounds currency values cleanly to 2 decimal places to prevent floating-point drift.
  */
 export function roundMoney(value: number): number {

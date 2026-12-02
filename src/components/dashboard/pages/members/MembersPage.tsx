@@ -211,6 +211,7 @@ export default function MembersPage() {
                   <th className="px-4 py-3">Joined</th>
                   <th className="px-4 py-3 text-right">Deposited</th>
                   <th className="px-4 py-3 text-right">Returned</th>
+                  <th className="px-4 py-3 text-right">Donated</th>
                   <th className="px-4 py-3 text-right">Charges</th>
                   <th className="px-4 py-3 text-right">Net Balance</th>
                   <th className="px-4 py-3 text-right">Actions</th>
@@ -219,6 +220,16 @@ export default function MembersPage() {
               <tbody className="divide-y divide-border">
                 {members.map((member) => {
                   const isSelf = member.id === user?.id;
+                  const donatedAmount =
+                    member.financialSummary.totalDonatedWaived || 0;
+                  const cashReturnedAmount = Math.max(
+                    0,
+                    Number(
+                      (
+                        member.financialSummary.totalReturned - donatedAmount
+                      ).toFixed(2),
+                    ),
+                  );
                   return (
                     <tr key={member.id} className="hover:bg-muted/30">
                       <td className="px-4 py-3">
@@ -286,7 +297,11 @@ export default function MembersPage() {
                       </td>
 
                       <td className="px-4 py-3 text-right font-money text-muted-foreground whitespace-nowrap">
-                        {formatTaka(member.financialSummary.totalReturned)}
+                        {formatTaka(cashReturnedAmount)}
+                      </td>
+
+                      <td className="px-4 py-3 text-right font-money text-[#1c6b72] font-medium whitespace-nowrap">
+                        {donatedAmount > 0 ? formatTaka(donatedAmount) : "—"}
                       </td>
 
                       <td className="px-4 py-3 text-right font-money text-gold-dark whitespace-nowrap">

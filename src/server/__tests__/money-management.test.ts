@@ -25,12 +25,14 @@ import { createReturnSchema } from "../modules/returns/deposit-return.validation
 import { createTransferSchema } from "../modules/transfers/account-transfer.validation";
 import {
   computeFundReconciliation,
+  computeMemberHabitMetrics,
   computePersonalGoalProgress,
   computeProRataChargeAllocations,
   computeReturnNetPayout,
   computeSingleAccountBalance,
   validateReturnPayoutFee,
 } from "../shared/accounting.service";
+import { updateGroupMissionSchema } from "../../app/api/v1/dashboard/mission/route";
 import {
   buildAdminPasswordResetEmail,
   buildBackupSnapshotEmail,
@@ -1033,5 +1035,59 @@ describe("Domain Zod Validations", () => {
       method: "BANK_TRANSFER",
       hasAnyMatch: true,
     });
+
+    // 9. Phase 2 habit streaks (across year boundary) & Early Bird BDT check & Group Mission Zod
+    const streakCrossYear = computeMemberHabitMetrics({
+      approvedMonths: ["2026-10", "2026-11", "2026-12", "2027-01"],
+      currentMonth: "2027-01",
+      // 2027-01-05 22:00 BDT == 2027-01-05 16:00 UTC -> Early Bird!
+      earliestCurrentMonthDepositDate: new Date("2027-01-05T16:00:00.000Z"),
+    });
+    expect(streakCrossYear).toEqual({
+      streakMonths: 4,
+      hasDepositedCurrentMonth: true,
+      isEarlyBird: true,
+    });
+
+    // Grace period: member hasn't deposited yet in Feb 2027, retains 4-month streak until Feb ends
+    const streakGrace = computeMemberHabitMetrics({
+      approvedMonths: ["2026-10", "2026-11", "2026-12", "2027-01"],
+      currentMonth: "2027-02",
+    });
+    expect(streakGrace).toEqual({
+      streakMonths: 4,
+      hasDepositedCurrentMonth: false,
+      isEarlyBird: false,
+    });
+
+    // Advance deposit made in Nov for Dec also qualifies as Early Bird
+    const advanceEarlyBird = computeMemberHabitMetrics({
+      approvedMonths: ["2026-12"],
+      currentMonth: "2026-12",
+      earliestCurrentMonthDepositDate: new Date("2026-11-29T12:00:00.000Z"),
+    });
+    expect(advanceEarlyBird.isEarlyBird).toBe(true);
+
+    // Day 6 BDT (2026-12-05T18:05:00Z = Dec 6, 00:05 BDT) is not Early Bird
+    const lateDeposit = computeMemberHabitMetrics({
+      approvedMonths: ["2026-12"],
+      currentMonth: "2026-12",
+      earliestCurrentMonthDepositDate: new Date("2026-12-05T18:05:00.000Z"),
+    });
+    expect(lateDeposit.isEarlyBird).toBe(false);
+
+    expect(
+      updateGroupMissionSchema.safeParse({
+        title: "Sajek Tour Fund 2027",
+        targetAmount: 50000,
+        deadline: "2027-10-15",
+      }).success,
+    ).toBe(true);
+    expect(
+      updateGroupMissionSchema.safeParse({
+        title: "Bad Mission",
+        targetAmount: -100,
+      }).success,
+    ).toBe(false);
   });
 });

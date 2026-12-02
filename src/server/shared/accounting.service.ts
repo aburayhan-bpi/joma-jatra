@@ -6,7 +6,12 @@ import { UserModel } from "../modules/members/user.model";
 import { PaymentAccountModel } from "../modules/payment-accounts/payment-account.model";
 import { DepositReturnModel } from "../modules/returns/deposit-return.model";
 import { AccountTransferModel } from "../modules/transfers/account-transfer.model";
-import { roundMoney, toObjectId } from "./normalize";
+import {
+  formatYearMonth,
+  getDhakaDayOfMonth,
+  roundMoney,
+  toObjectId,
+} from "./normalize";
 
 export interface MemberBalanceSummary {
   totalDeposited: number;
@@ -248,6 +253,82 @@ export function computePersonalGoalProgress(params: {
     achievedAmount,
     remainingAmount,
     progressPercent,
+  };
+}
+
+/**
+ * Steps a "YYYY-MM" string backward by 1 calendar month cleanly across year boundaries.
+ */
+export function prevYearMonth(yearMonth: string): string {
+  const [yStr, mStr] = yearMonth.split("-");
+  let year = Number(yStr);
+  let month = Number(mStr);
+  if (
+    !Number.isFinite(year) ||
+    !Number.isFinite(month) ||
+    month < 1 ||
+    month > 12
+  ) {
+    return yearMonth;
+  }
+  month -= 1;
+  if (month === 0) {
+    month = 12;
+    year -= 1;
+  }
+  return `${year}-${String(month).padStart(2, "0")}`;
+}
+
+export interface MemberHabitMetrics {
+  streakMonths: number;
+  hasDepositedCurrentMonth: boolean;
+  isEarlyBird: boolean;
+}
+
+/**
+ * Pure helper to calculate a member's consecutive monthly deposit streak
+ * (spanning across years cleanly) and current-month Early Bird status (paid before
+ * the month or within days 1-5 BDT).
+ */
+export function computeMemberHabitMetrics(params: {
+  approvedMonths: Iterable<string>;
+  currentMonth: string;
+  earliestCurrentMonthDepositDate?: Date | null;
+}): MemberHabitMetrics {
+  const monthSet = new Set(params.approvedMonths);
+  const hasDepositedCurrentMonth = monthSet.has(params.currentMonth);
+
+  // Grace period: if the current month is still ongoing without a deposit yet,
+  // preserve streak continuity from the prior month until the month closes.
+  let cursor = hasDepositedCurrentMonth
+    ? params.currentMonth
+    : prevYearMonth(params.currentMonth);
+
+  let streakMonths = 0;
+  for (let i = 0; i < 120; i += 1) {
+    if (!monthSet.has(cursor)) {
+      break;
+    }
+    streakMonths += 1;
+    cursor = prevYearMonth(cursor);
+  }
+
+  let isEarlyBird = false;
+  if (hasDepositedCurrentMonth && params.earliestCurrentMonthDepositDate) {
+    const earliest = new Date(params.earliestCurrentMonthDepositDate);
+    if (!Number.isNaN(earliest.getTime())) {
+      const depositCalendarMonth = formatYearMonth(earliest);
+      isEarlyBird =
+        depositCalendarMonth < params.currentMonth ||
+        (depositCalendarMonth === params.currentMonth &&
+          getDhakaDayOfMonth(earliest) <= 5);
+    }
+  }
+
+  return {
+    streakMonths,
+    hasDepositedCurrentMonth,
+    isEarlyBird,
   };
 }
 

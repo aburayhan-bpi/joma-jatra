@@ -35,11 +35,14 @@ import {
   CalendarCheck2,
   Check,
   CheckCircle2,
+  Clock,
   Eye,
+  Flame,
   HandCoins,
   HeartHandshake,
   Landmark,
   Lock,
+  Mountain,
   Pencil,
   PiggyBank,
   Plus,
@@ -48,6 +51,7 @@ import {
   Target,
   UserMinus,
   Wallet,
+  Zap,
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -63,8 +67,23 @@ import {
 import { toast } from "sonner";
 import DonatedReserveModal from "./DonatedReserveModal";
 import FundCardInfoModal, { OverviewInfoCardKey } from "./FundCardInfoModal";
+import GroupMissionModal from "./GroupMissionModal";
 import MonthlyDepositBreakdownModal from "./MonthlyDepositBreakdownModal";
 import PersonalGoalModal from "./PersonalGoalModal";
+
+function formatWaitingBadge(
+  createdAt: string | undefined,
+  nowMs: number,
+): { label: string; isOverdue: boolean } | null {
+  if (!createdAt) return null;
+  const createdMs = new Date(createdAt).getTime();
+  if (!Number.isFinite(createdMs)) return null;
+  const diffHours = Math.max(0, Math.floor((nowMs - createdMs) / 3600000));
+  if (diffHours < 1) return { label: "<1h ago", isOverdue: false };
+  if (diffHours < 24) return { label: `${diffHours}h waiting`, isOverdue: false };
+  const days = Math.floor(diffHours / 24);
+  return { label: `${days}d+ waiting`, isOverdue: true };
+}
 
 /**
  * Main Dashboard Overview (/dashboard)
@@ -88,6 +107,8 @@ export default function OverviewPage() {
     useReviewDepositMutation();
 
   const [personalGoalModalOpen, setPersonalGoalModalOpen] = useState(false);
+  const [groupMissionModalOpen, setGroupMissionModalOpen] = useState(false);
+  const [mountNowMs] = useState(() => Date.now());
   const [cashBreakdownOpen, setCashBreakdownOpen] = useState(false);
   const [donatedModalOpen, setDonatedModalOpen] = useState(false);
   const [infoCardKey, setInfoCardKey] = useState<OverviewInfoCardKey | null>(
@@ -120,7 +141,7 @@ export default function OverviewPage() {
     );
   }
 
-  const { fundSummary, currentMonth, accountBalances, counts, mySavings } =
+  const { fundSummary, currentMonth, groupMission, accountBalances, counts, mySavings } =
     summary;
 
   // Prepare recent 6 months chart data up to the current month (or any month with activity)
@@ -171,7 +192,7 @@ export default function OverviewPage() {
 
       {/* Personal Savings Strip */}
       <section className="bg-card border border-border rounded-md p-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-border">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-border">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wide text-foreground">
               My Savings Summary
@@ -180,15 +201,53 @@ export default function OverviewPage() {
               Your personal verified contribution balance
             </p>
           </div>
-          {user?.id && (
-            <Link
-              href={`/dashboard/members/${user.id}`}
-              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-brand-dark cursor-pointer"
-            >
-              View My Audit Trail
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-          )}
+
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            {(mySavings.streakMonths || 0) > 0 && (
+              <span
+                title="Consecutive months with at least one approved deposit"
+                className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full bg-amber-50 border border-amber-200/90 text-amber-800 text-[11px] font-semibold leading-none whitespace-nowrap"
+              >
+                <Flame className="w-3 h-3 text-amber-600 shrink-0" />
+                {mySavings.streakMonths}-Month Streak
+              </span>
+            )}
+            {mySavings.isEarlyBird && (
+              <span
+                title="Deposited before or within the first 5 days of this month"
+                className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full bg-[#e9f4ef] border border-[#b9dacb] text-[#046c4e] text-[11px] font-semibold leading-none whitespace-nowrap"
+              >
+                <Zap className="w-3 h-3 shrink-0" />
+                Early Bird
+              </span>
+            )}
+            {mySavings.personalMonthlyGoal > 0 &&
+              mySavings.personalGoalRemaining === 0 && (
+                <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold leading-none whitespace-nowrap">
+                  <Target className="w-3 h-3 shrink-0" />
+                  Goal Met
+                </span>
+              )}
+            {user?.id &&
+              ((mySavings.streakMonths || 0) > 0 ||
+                mySavings.isEarlyBird ||
+                (mySavings.personalMonthlyGoal > 0 &&
+                  mySavings.personalGoalRemaining === 0)) && (
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:block h-4 w-px bg-border mx-0.5"
+                />
+              )}
+            {user?.id && (
+              <Link
+                href={`/dashboard/members/${user.id}`}
+                className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:text-brand-dark cursor-pointer whitespace-nowrap"
+              >
+                View My Audit Trail
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-3.5">
@@ -364,6 +423,118 @@ export default function OverviewPage() {
           )}
         </div>
       </section>
+
+      {/* Shared Group Dream Mission Banner (visible when configured, or configurable by Managers) */}
+      {(groupMission || isManager) && (
+        <section
+          className={
+            groupMission
+              ? "bg-gradient-to-r from-[#eff8f3] via-[#f9fcfa] to-card border border-[#b9dacb] rounded-md p-4 shadow-[0_1px_3px_rgba(4,108,78,0.06)]"
+              : "bg-[#f8fbf9] border border-dashed border-[#b4cabe] rounded-md px-4 py-3"
+          }
+        >
+          {groupMission ? (
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-md bg-primary text-primary-foreground flex items-center justify-center shrink-0 shadow-xs">
+                    <Mountain className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-semibold text-foreground">
+                        {groupMission.title}
+                      </span>
+                      <span className="inline-flex items-center h-5 px-2 rounded-full bg-[#e1f1e9] text-[#046c4e] border border-[#b9dacb] text-[10px] font-semibold leading-none">
+                        Group Mission
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      গ্রুপের মোট Active Net Fund অনুযায়ী যৌথ লক্ষ্যের অগ্রগতি
+                      {groupMission.deadline
+                        ? ` • লক্ষ্য তারিখ: ${formatDate(groupMission.deadline)}`
+                        : ""}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 sm:justify-end">
+                  <span className="font-money text-sm text-foreground">
+                    <strong>{formatTaka(groupMission.currentSaved)}</strong>{" "}
+                    <span className="text-xs text-muted-foreground">
+                      / {formatTaka(groupMission.targetAmount)}
+                    </span>
+                  </span>
+                  <span className="inline-flex items-center h-6 px-2.5 rounded-full bg-primary/10 border border-primary/20 text-[11px] font-semibold text-primary font-money leading-none">
+                    {groupMission.progressPercent}%
+                  </span>
+                  {isManager && (
+                    <button
+                      type="button"
+                      onClick={() => setGroupMissionModalOpen(true)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                      Edit
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="w-full h-2.5 bg-[#dcebe3] rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-primary rounded-full transition-all"
+                  style={{
+                    width: `${Math.min(groupMission.progressPercent, 100)}%`,
+                  }}
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span>
+                  {groupMission.remainingAmount > 0 ? (
+                    <>
+                      যৌথ লক্ষ্য পূরণ হতে আর{" "}
+                      <strong className="text-foreground font-money">
+                        {formatTaka(groupMission.remainingAmount)}
+                      </strong>{" "}
+                      বাকি আছে
+                    </>
+                  ) : (
+                    <span className="text-emerald-800 font-semibold">
+                      অভিনন্দন! গ্রুপের যৌথ লক্ষ্য পূরণ হয়ে গেছে।
+                    </span>
+                  )}
+                </span>
+                <span className="text-[10px] font-medium text-[#046c4e]">
+                  সবার যৌথ অগ্রগতি
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2.5 text-muted-foreground">
+                <div className="w-7 h-7 rounded bg-[#e9f4ef] border border-[#cce3d8] text-[#046c4e] flex items-center justify-center shrink-0">
+                  <Mountain className="w-3.5 h-3.5" />
+                </div>
+                <span>
+                  সব বন্ধুকে উৎসাহ দিতে একটি{" "}
+                  <strong className="text-foreground">Shared Group Mission</strong>{" "}
+                  সেট করুন (যেমন সাজেক ট্যুর ফান্ড বা যৌথ লক্ষ্য)।
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGroupMissionModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#b9dacb] bg-card font-medium text-primary hover:bg-[#e9f4ef] transition-colors cursor-pointer"
+              >
+                <Mountain className="w-3.5 h-3.5" />
+                Set Group Mission
+              </button>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Group Fund Reconciliation Cards (Eye-Cold Financial Palette) */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -753,11 +924,26 @@ export default function OverviewPage() {
                     user?.role === "CASHIER"
                       ? "Awaiting Admin"
                       : "Awaiting Cashier";
+                  const waitAge = formatWaitingBadge(dep.createdAt, mountNowMs);
 
                   return (
                     <tr key={dep.id} className="hover:bg-muted/30">
                       <td className="px-4 py-3">
-                        <StatusPill status="APPROVED" label="Deposit" />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusPill status="APPROVED" label="Deposit" />
+                          {waitAge && (
+                            <span
+                              className={`inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded border ${
+                                waitAge.isOverdue
+                                  ? "bg-amber-50 border-amber-200 text-amber-800"
+                                  : "bg-muted/60 border-border text-muted-foreground"
+                              }`}
+                            >
+                              <Clock className="w-2.5 h-2.5" />
+                              {waitAge.label}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-medium text-foreground">
                         {dep.memberId?.name || "Member"}
@@ -832,11 +1018,26 @@ export default function OverviewPage() {
                     user?.role === "CASHIER"
                       ? "Awaiting Admin"
                       : "Awaiting Cashier";
+                  const waitAge = formatWaitingBadge(ret.createdAt, mountNowMs);
 
                   return (
                     <tr key={ret.id} className="hover:bg-muted/30">
                       <td className="px-4 py-3">
-                        <StatusPill status="PENDING" label="Return" />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusPill status="PENDING" label="Return" />
+                          {waitAge && (
+                            <span
+                              className={`inline-flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded border ${
+                                waitAge.isOverdue
+                                  ? "bg-amber-50 border-amber-200 text-amber-800"
+                                  : "bg-muted/60 border-border text-muted-foreground"
+                              }`}
+                            >
+                              <Clock className="w-2.5 h-2.5" />
+                              {waitAge.label}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-medium text-foreground">
                         {ret.memberId?.name || "Member"}
@@ -911,6 +1112,15 @@ export default function OverviewPage() {
         currentGoal={mySavings.personalMonthlyGoal || 0}
         currentMonthLabel={formatMonthLabel(currentMonth.month)}
       />
+
+      {/* Shared Group Mission Modal (Admin & Cashier) */}
+      {isManager && (
+        <GroupMissionModal
+          isOpen={groupMissionModalOpen}
+          onClose={() => setGroupMissionModalOpen(false)}
+          currentMission={groupMission}
+        />
+      )}
     </div>
   );
 }

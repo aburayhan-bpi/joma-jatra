@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "JomaJatra — Pure Money Management API (v1)",
-    "description": "JomaJatra (জমা যাত্রা) — Pure Money Management MVP REST API Collection (70 requests). Includes Strictly 1 Active Admin & Atomic Admin Transfer, Flexible Deposits/Returns/Settlements, Multi-Account Treasury, 12-Month Yearly Matrix, Private Personal Monthly Goal, Cloudinary Proof Uploads, and IBaseResponse saved examples. Switch {{baseUrl}} to https://joma-jatra.vercel.app/api/v1 for production.",
+    "description": "JomaJatra (জমা যাত্রা) — Pure Money Management MVP REST API Collection (71 requests). Includes Strictly 1 Active Admin & Atomic Admin Transfer, Flexible Deposits/Returns/Settlements, Multi-Account Treasury, 12-Month Yearly Matrix, Private Personal Monthly Goal, Cloudinary Proof Uploads, and IBaseResponse saved examples. Switch {{baseUrl}} to https://joma-jatra.vercel.app/api/v1 for production.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -2712,6 +2712,52 @@
                 }
               ],
               "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Monthly matrix fetched successfully\",\n  \"data\": {\n    \"months\": [\n      {\n        \"month\": \"2026-10\",\n        \"hasTarget\": true,\n        \"targetAmount\": 12000,\n        \"collectedAmount\": 12500,\n        \"depositCount\": 6,\n        \"progressPercent\": 104\n      },\n      {\n        \"month\": \"2026-11\",\n        \"hasTarget\": true,\n        \"targetAmount\": 15000,\n        \"collectedAmount\": 12500,\n        \"depositCount\": 6,\n        \"progressPercent\": 83\n      }\n    ],\n    \"rows\": [\n      {\n        \"id\": \"6b0417a266c353cb8a822fc1\",\n        \"name\": \"Rahim Uddin\",\n        \"email\": \"rahim@jomajatra.app\",\n        \"profileImage\": \"\",\n        \"role\": \"MEMBER\",\n        \"status\": \"ACTIVE\",\n        \"isDeleted\": false,\n        \"joinedAt\": \"2026-11-01T00:00:00.000Z\",\n        \"totalDeposited\": 5000,\n        \"totalReturned\": 500,\n        \"totalCharges\": 25,\n        \"netBalance\": 4475,\n        \"monthlyBreakdown\": {\n          \"2026-10\": null,\n          \"2026-11\": {\n            \"amount\": 5000,\n            \"count\": 2\n          }\n        }\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Shared Group Mission (Admin / Cashier)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/dashboard/mission",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Sajek Tour Fund 2027\",\n  \"targetAmount\": 50000,\n  \"deadline\": \"2027-10-15\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/dashboard/mission",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Sajek Tour Fund 2027\",\n  \"targetAmount\": 50000,\n  \"deadline\": \"2027-10-15\"\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Shared group mission updated successfully\",\n  \"data\": {\n    \"title\": \"Sajek Tour Fund 2027\",\n    \"targetAmount\": 50000,\n    \"deadline\": \"2027-10-15T00:00:00.000Z\",\n    \"currentSaved\": 18500,\n    \"remainingAmount\": 31500,\n    \"progressPercent\": 37\n  }\n}"
             }
           ]
         },

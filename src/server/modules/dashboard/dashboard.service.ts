@@ -1,6 +1,7 @@
 import { AuthUser } from "../../core/auth-guard";
 import { connectDB } from "../../core/db";
 import {
+  computeMemberHabitMetrics,
   computePersonalGoalProgress,
   getAllAccountBalances,
   getGroupFundSummary,
@@ -8,12 +9,47 @@ import {
   getMemberBalancesMap,
 } from "../../shared/accounting.service";
 import { formatYearMonth, roundMoney, toObjectId } from "../../shared/normalize";
+import { logActivity } from "../activity-logs/activity-log.service";
 import { DepositModel } from "../deposits/deposit.model";
 import { UserModel } from "../members/user.model";
 import { MonthlyTargetModel } from "../monthly-targets/monthly-target.model";
 import { getMonthlyTargetByMonth } from "../monthly-targets/monthly-target.service";
 import { PaymentAccountModel } from "../payment-accounts/payment-account.model";
 import { DepositReturnModel } from "../returns/deposit-return.model";
+import { SystemSettingsModel } from "../system/system-settings.model";
+
+function buildGroupMissionSummary(
+  settings: {
+    groupMissionTitle?: string;
+    groupMissionTargetAmount?: number;
+    groupMissionDeadline?: Date | null;
+  } | null,
+  currentSaved: number,
+) {
+  const title = settings?.groupMissionTitle?.trim() || "";
+  const targetAmount = roundMoney(settings?.groupMissionTargetAmount || 0);
+  if (!title || targetAmount <= 0) {
+    return null;
+  }
+
+  const saved = roundMoney(Math.max(0, currentSaved));
+  const remainingAmount = roundMoney(Math.max(0, targetAmount - saved));
+  const progressPercent = Math.min(
+    100,
+    Math.round((saved / targetAmount) * 100),
+  );
+
+  return {
+    title,
+    targetAmount,
+    deadline: settings?.groupMissionDeadline
+      ? settings.groupMissionDeadline.toISOString()
+      : null,
+    currentSaved: saved,
+    remainingAmount,
+    progressPercent,
+  };
+}
 
 /**
  * Role-aware Dashboard Summary:
@@ -43,6 +79,9 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
     myBalance,
     myCurrentMonthAgg,
     myPrivateGoalDoc,
+    myApprovedMonths,
+    myEarliestCurrentDeposit,
+    settingsDoc,
   ] = await Promise.all([
     getGroupFundSummary(accountBalancesMap),
     getMonthlyTargetByMonth(currentMonth),
@@ -68,6 +107,23 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
       { $group: { _id: null, total: { $sum: "$amount" } } },
     ]),
     UserModel.findById(actorObjectId).select("+personalMonthlyGoal").lean(),
+    DepositModel.distinct("month", {
+      memberId: actorObjectId,
+      status: "APPROVED",
+      isDeleted: false,
+    }),
+    DepositModel.findOne({
+      memberId: actorObjectId,
+      month: currentMonth,
+      status: "APPROVED",
+      isDeleted: false,
+    })
+      .sort({ depositDate: 1 })
+      .select("depositDate")
+      .lean(),
+    SystemSettingsModel.findOne({ key: "backup_policy" })
+      .select("groupMissionTitle groupMissionTargetAmount groupMissionDeadline")
+      .lean(),
   ]);
 
   // Build account-wise and method-wise breakdown
@@ -128,10 +184,20 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
     netBalance: myBalance.netBalance,
     personalMonthlyGoal,
   });
+  const habitMetrics = computeMemberHabitMetrics({
+    approvedMonths: myApprovedMonths as string[],
+    currentMonth,
+    earliestCurrentMonthDepositDate: myEarliestCurrentDeposit?.depositDate,
+  });
+  const groupMission = buildGroupMissionSummary(
+    settingsDoc,
+    fundSummary.activeNetFund,
+  );
 
   return {
     fundSummary,
     currentMonth: currentMonthStats,
+    groupMission,
     accountBalances,
     methodBalances,
     counts: {
@@ -147,6 +213,9 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
       personalMonthlyGoal,
       personalGoalRemaining: goalProgress.remainingAmount,
       personalGoalProgressPercent: goalProgress.progressPercent,
+      streakMonths: habitMetrics.streakMonths,
+      hasDepositedCurrentMonth: habitMetrics.hasDepositedCurrentMonth,
+      isEarlyBird: habitMetrics.isEarlyBird,
     },
     pendingQueue,
   };
@@ -260,7 +329,40 @@ export async function getMonthlyMatrix(params?: {
   });
 
   const userIds = users.map((u) => u._id);
-  const balancesMap = await getMemberBalancesMap(userIds);
+  const [balancesMap, allHabitAgg] = await Promise.all([
+    getMemberBalancesMap(userIds),
+    // Aggregate all-time (memberId, month, earliest depositDate) so streaks survive year rollovers
+    DepositModel.aggregate<{
+      _id: { memberId: string; month: string };
+      minDate: Date;
+    }>([
+      {
+        $match: {
+          memberId: { $in: userIds },
+          status: "APPROVED",
+          isDeleted: false,
+        },
+      },
+      {
+        $group: {
+          _id: { memberId: "$memberId", month: "$month" },
+          minDate: { $min: "$depositDate" },
+        },
+      },
+    ]),
+  ]);
+
+  const memberMonthsMap = new Map<string, string[]>();
+  const memberEarliestCurrentDate = new Map<string, Date>();
+  for (const h of allHabitAgg) {
+    const mId = String(h._id.memberId);
+    const list = memberMonthsMap.get(mId) || [];
+    list.push(h._id.month);
+    memberMonthsMap.set(mId, list);
+    if (h._id.month === currentMonth && h.minDate) {
+      memberEarliestCurrentDate.set(mId, h.minDate);
+    }
+  }
 
   const rows = users.map((u) => {
     const userId = u._id.toString();
@@ -274,6 +376,11 @@ export async function getMonthlyMatrix(params?: {
       pendingDepositsCount: 0,
       pendingReturnsCount: 0,
     };
+    const habits = computeMemberHabitMetrics({
+      approvedMonths: memberMonthsMap.get(userId) || [],
+      currentMonth,
+      earliestCurrentMonthDepositDate: memberEarliestCurrentDate.get(userId),
+    });
 
     const monthlyBreakdown: Record<
       string,
@@ -305,6 +412,8 @@ export async function getMonthlyMatrix(params?: {
       totalReturned: balance.totalReturned,
       totalCharges: balance.totalCharges,
       netBalance: balance.netBalance,
+      streakMonths: habits.streakMonths,
+      isEarlyBird: habits.isEarlyBird,
       monthlyBreakdown,
     };
   });
@@ -313,4 +422,47 @@ export async function getMonthlyMatrix(params?: {
     months,
     rows,
   };
+}
+
+/**
+ * Updates or clears the shared Group Mission stored safely inside the SystemSettings singleton.
+ */
+export async function updateGroupMission(
+  actor: AuthUser,
+  input: {
+    title: string;
+    targetAmount: number;
+    deadline?: Date | null;
+  },
+) {
+  await connectDB();
+
+  const cleanTitle = input.title.trim();
+  const cleanTarget = roundMoney(Math.max(0, input.targetAmount));
+  const isClearing = !cleanTitle || cleanTarget <= 0;
+
+  let settings = await SystemSettingsModel.findOne({ key: "backup_policy" });
+  if (!settings) {
+    settings = await SystemSettingsModel.create({ key: "backup_policy" });
+  }
+
+  settings.groupMissionTitle = isClearing ? "" : cleanTitle;
+  settings.groupMissionTargetAmount = isClearing ? 0 : cleanTarget;
+  settings.groupMissionDeadline = isClearing ? null : (input.deadline ?? null);
+  settings.updatedBy = toObjectId(actor.id, "actorId");
+  await settings.save();
+
+  await logActivity({
+    entityType: "SYSTEM",
+    entityId: settings._id,
+    action: "UPDATED",
+    summary: isClearing
+      ? `${actor.name} cleared the shared Group Mission`
+      : `${actor.name} set Group Mission "${settings.groupMissionTitle}" (${settings.groupMissionTargetAmount} BDT)`,
+    performedBy: actor.id,
+  });
+
+  const accountBalancesMap = await getAllAccountBalances();
+  const fundSummary = await getGroupFundSummary(accountBalancesMap);
+  return buildGroupMissionSummary(settings, fundSummary.activeNetFund);
 }

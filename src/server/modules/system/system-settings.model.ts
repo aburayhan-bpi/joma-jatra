@@ -9,6 +9,9 @@ export interface ISystemSettingsDocument extends Document {
   lastAutoBackupAt?: Date | null;
   lastAutoBackupStatus?: "SUCCESS" | "FAILED" | null;
   lastAutoBackupMessage?: string | null;
+  groupMissionTitle?: string;
+  groupMissionTargetAmount?: number;
+  groupMissionDeadline?: Date | null;
   updatedBy?: mongoose.Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
@@ -54,6 +57,21 @@ const systemSettingsSchema = new Schema<ISystemSettingsDocument>(
     lastAutoBackupMessage: {
       type: String,
       trim: true,
+      default: null,
+    },
+    groupMissionTitle: {
+      type: String,
+      trim: true,
+      maxlength: 80,
+      default: "",
+    },
+    groupMissionTargetAmount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    groupMissionDeadline: {
+      type: Date,
       default: null,
     },
     updatedBy: {

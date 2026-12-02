@@ -696,9 +696,27 @@ export interface IDashboardAccountBalance {
   balance: number;
 }
 
+export interface IGroupMission {
+  title: string;
+  targetAmount: number;
+  deadline: string | null;
+  currentSaved: number;
+  remainingAmount: number;
+  progressPercent: number;
+}
+
+export interface IUpdateGroupMissionPayload {
+  title: string;
+  targetAmount: number;
+  deadline?: string | null;
+}
+
+export type IUpdateGroupMissionResponse = IBaseResponse<IGroupMission | null>;
+
 export interface IDashboardSummary {
   fundSummary: IGroupFundSummary;
   currentMonth: IMonthlyTarget;
+  groupMission?: IGroupMission | null;
   accountBalances: IDashboardAccountBalance[];
   methodBalances: { method: PaymentMethodType; balance: number }[];
   counts: {
@@ -713,6 +731,9 @@ export interface IDashboardSummary {
     personalMonthlyGoal: number;
     personalGoalRemaining: number;
     personalGoalProgressPercent: number;
+    streakMonths?: number;
+    hasDepositedCurrentMonth?: boolean;
+    isEarlyBird?: boolean;
   };
   pendingQueue: {
     deposits: IDeposit[];
@@ -744,6 +765,8 @@ export interface IMonthlyMatrixRow {
   totalReturned: number;
   totalCharges?: number;
   netBalance: number;
+  streakMonths?: number;
+  isEarlyBird?: boolean;
   monthlyBreakdown: Record<string, { amount: number; count: number } | null>;
 }
 

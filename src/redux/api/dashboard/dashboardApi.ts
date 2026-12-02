@@ -6,6 +6,8 @@ import {
   IMonthlyMatrixResponse,
   IResetTestDataPayload,
   IResetTestDataResponse,
+  IUpdateGroupMissionPayload,
+  IUpdateGroupMissionResponse,
 } from "@/types/global";
 import baseApi from "../baseApi";
 
@@ -64,6 +66,17 @@ const dashboardApi = baseApi.injectEndpoints({
         "System",
       ],
     }),
+    updateGroupMission: builder.mutation<
+      IUpdateGroupMissionResponse,
+      IUpdateGroupMissionPayload
+    >({
+      query: (body) => ({
+        url: "/dashboard/mission",
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["Dashboard", "System", "ActivityLogs"],
+    }),
   }),
 });
 
@@ -72,4 +85,5 @@ export const {
   useGetMonthlyMatrixQuery,
   useGetActivityLogsQuery,
   useResetTestDataMutation,
+  useUpdateGroupMissionMutation,
 } = dashboardApi;

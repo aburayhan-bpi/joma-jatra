@@ -24,6 +24,7 @@ import {
 import {
   Download,
   FileSpreadsheet,
+  Flame,
   HandCoins,
   Pencil,
   PiggyBank,
@@ -31,6 +32,7 @@ import {
   SearchX,
   Target,
   Wallet,
+  Zap,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -492,10 +494,27 @@ export default function MonthlySheetPage() {
                             >
                               {row.name}
                             </Link>
-                            <div className="flex items-center gap-1.5 mt-0.5">
-                              <span className="text-[10px] font-medium text-muted-foreground">
+                            <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                              <span className="text-[10px] font-medium text-muted-foreground leading-none">
                                 {row.role}
                               </span>
+                              {(row.streakMonths || 0) > 0 && (
+                                <span
+                                  title={`${row.streakMonths}-month consecutive deposit streak`}
+                                  className="inline-flex items-center gap-0.5 h-4 px-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-semibold leading-none"
+                                >
+                                  <Flame className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+                                  {row.streakMonths}m
+                                </span>
+                              )}
+                              {row.isEarlyBird && (
+                                <span
+                                  title="Early Bird: deposited within the 1st–5th of this month"
+                                  className="inline-flex items-center justify-center h-4 px-1.5 rounded-full bg-[#e9f4ef] border border-[#b9dacb] text-[#046c4e] text-[10px] font-semibold leading-none"
+                                >
+                                  <Zap className="w-2.5 h-2.5 shrink-0" />
+                                </span>
+                              )}
                               {row.status !== "ACTIVE" && (
                                 <StatusPill status={row.status} />
                               )}
