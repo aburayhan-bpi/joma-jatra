@@ -715,7 +715,7 @@ async function dispatchCampaignRecipients(params: {
 
       const lastError = pushError || emailError || null;
 
-      recipientMap.set(uid, {
+      const updatedRecipientDoc: INotificationRecipientSubdoc = {
         userId: targetUser._id,
         name: targetUser.name,
         email: targetUser.email,
@@ -728,13 +728,38 @@ async function dispatchCampaignRecipients(params: {
         clickedAt: existing?.clickedAt ?? null,
         emailSentAt,
         lastError,
-      });
+      };
+      recipientMap.set(uid, updatedRecipientDoc);
+
+      if (resendMode === "SINGLE_USER") {
+        const now = new Date();
+        const updatedExisting = await NotificationCampaignModel.updateOne(
+          { _id: campaign._id, "recipients.userId": targetUser._id },
+          {
+            $set: {
+              "recipients.$": updatedRecipientDoc,
+              lastSentAt: now,
+            },
+          },
+        );
+        if (updatedExisting.matchedCount === 0) {
+          await NotificationCampaignModel.updateOne(
+            { _id: campaign._id },
+            {
+              $push: { recipients: updatedRecipientDoc },
+              $set: { lastSentAt: now },
+            },
+          );
+        }
+      }
     }),
   );
 
-  campaign.recipients = Array.from(recipientMap.values());
-  campaign.lastSentAt = new Date();
-  await campaign.save();
+  if (resendMode !== "SINGLE_USER") {
+    campaign.recipients = Array.from(recipientMap.values());
+    campaign.lastSentAt = new Date();
+    await campaign.save();
+  }
   return campaign;
 }
 
@@ -919,7 +944,20 @@ export async function updateAndMaybeResendCampaign(
   if (input.silent !== undefined) campaign.silent = input.silent;
 
   const resendMode = input.resendMode || "NONE";
-  if (resendMode !== "NONE") {
+  if (resendMode === "SINGLE_USER" && input.targetUserId) {
+    // Atomic increment avoids Mongoose full-array overwrite races on parallel single-user resends
+    await NotificationCampaignModel.updateOne(
+      { _id: campaign._id },
+      { $inc: { dispatchCount: 1 } },
+    );
+    await dispatchCampaignRecipients({
+      campaign,
+      actor,
+      origin,
+      resendMode,
+      singleUserId: input.targetUserId,
+    });
+  } else if (resendMode !== "NONE") {
     campaign.dispatchCount = (campaign.dispatchCount || 1) + 1;
     await campaign.save();
     await dispatchCampaignRecipients({

@@ -400,7 +400,7 @@ export default function NotificationsPage() {
   const currentDeviceCount = configRes?.data?.myDevices.length || 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 min-w-0 w-full overflow-x-hidden">
       <PageHeader
         title="Push & Notification Center"
         subtitle={
@@ -412,7 +412,7 @@ export default function NotificationsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("inbox")}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded border text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded border text-xs font-medium transition-colors cursor-pointer shrink-0 ${
               currentDeviceCount > 0
                 ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100/70"
                 : "border-border bg-card text-foreground hover:bg-muted"
@@ -426,14 +426,14 @@ export default function NotificationsPage() {
         }
       />
 
-      {/* Clean Editorial Underline Tabs */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-border">
+      {/* Clean Editorial Underline Tabs (horizontally scrollable on small mobile) */}
+      <div className="flex items-center gap-1 border-b border-border overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {isManager && (
           <>
             <button
               type="button"
               onClick={() => setActiveTab("studio")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === "studio"
                   ? "border-primary text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
@@ -445,7 +445,7 @@ export default function NotificationsPage() {
             <button
               type="button"
               onClick={() => setActiveTab("history")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                 activeTab === "history"
                   ? "border-primary text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
@@ -460,7 +460,7 @@ export default function NotificationsPage() {
         <button
           type="button"
           onClick={() => setActiveTab("inbox")}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
             activeTab === "inbox"
               ? "border-primary text-foreground"
               : "border-transparent text-muted-foreground hover:text-foreground"
@@ -474,7 +474,7 @@ export default function NotificationsPage() {
           <button
             type="button"
             onClick={() => setActiveTab("rules")}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
               activeTab === "rules"
                 ? "border-primary text-foreground"
                 : "border-transparent text-muted-foreground hover:text-foreground"
@@ -488,9 +488,9 @@ export default function NotificationsPage() {
 
       {/* TAB 1: STUDIO COMPOSER + DUAL LIVE PREVIEW */}
       {isManager && activeTab === "studio" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left Composer Form (6 cols) */}
-          <div className="lg:col-span-6 rounded-md border border-border bg-card p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+          {/* Left Composer Form (6 cols on xl, full width on mobile & tablet) */}
+          <div className="min-w-0 xl:col-span-6 rounded-md border border-border bg-card p-4 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
             {editingId && (
               <div className="flex items-center justify-between gap-2 px-3 py-2 rounded border border-amber-300 bg-amber-50 text-xs text-amber-900">
                 <span>
@@ -683,7 +683,10 @@ export default function NotificationsPage() {
               </div>
 
               {actions.map((act, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                <div
+                  key={idx}
+                  className="flex flex-col sm:grid sm:grid-cols-12 gap-2 items-stretch sm:items-center p-2.5 sm:p-0 rounded sm:rounded-none border sm:border-0 border-border bg-background/50 sm:bg-transparent"
+                >
                   <Input
                     type="text"
                     value={act.title}
@@ -696,7 +699,7 @@ export default function NotificationsPage() {
                         ),
                       )
                     }
-                    className="col-span-5 h-8 bg-background text-xs"
+                    className="sm:col-span-5 h-8 bg-background text-xs"
                   />
                   <Input
                     type="text"
@@ -709,16 +712,17 @@ export default function NotificationsPage() {
                         ),
                       )
                     }
-                    className="col-span-6 h-8 bg-background text-xs font-mono"
+                    className="sm:col-span-6 h-8 bg-background text-xs font-mono"
                   />
                   <button
                     type="button"
                     onClick={() =>
                       setActions((prev) => prev.filter((_, i) => i !== idx))
                     }
-                    className="col-span-1 h-8 flex items-center justify-center rounded border border-border text-muted-foreground hover:text-rose-600 cursor-pointer"
+                    className="sm:col-span-1 h-8 px-2.5 sm:px-0 inline-flex items-center justify-center gap-1 rounded border border-border text-xs text-muted-foreground hover:text-rose-600 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
+                    <span className="sm:hidden">Remove Button</span>
                   </button>
                 </div>
               ))}
@@ -850,14 +854,14 @@ export default function NotificationsPage() {
             </div>
 
             {/* Submit Buttons */}
-            <div className="pt-3 border-t border-border flex flex-wrap items-center gap-2">
+            <div className="pt-3 border-t border-border flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
               {editingId ? (
                 <>
                   <button
                     type="button"
                     disabled={isUpdating}
                     onClick={() => handleSubmitStudio("ALL")}
-                    className="inline-flex items-center gap-1.5 h-9 px-4 rounded bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark disabled:opacity-50 transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     {isUpdating ? "Sending..." : "Save & Resend to All"}
@@ -866,7 +870,7 @@ export default function NotificationsPage() {
                     type="button"
                     disabled={isUpdating}
                     onClick={() => handleSubmitStudio("FAILED_ONLY")}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded border border-border bg-card text-foreground text-xs font-medium hover:bg-muted disabled:opacity-50 transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded border border-border bg-card text-foreground text-xs font-medium hover:bg-muted disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5 text-amber-600" />
                     Save &amp; Resend Failed
@@ -875,7 +879,7 @@ export default function NotificationsPage() {
                     type="button"
                     disabled={isUpdating}
                     onClick={() => handleSubmitStudio("NONE")}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded border border-border bg-card text-xs font-medium hover:bg-muted disabled:opacity-50 transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded border border-border bg-card text-xs font-medium hover:bg-muted disabled:opacity-50 transition-colors cursor-pointer"
                   >
                     Save Only
                   </button>
@@ -885,7 +889,7 @@ export default function NotificationsPage() {
                   type="button"
                   disabled={isCreating}
                   onClick={() => handleSubmitStudio("ALL")}
-                  className="inline-flex items-center gap-1.5 h-9 px-4 rounded bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark disabled:opacity-50 transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark disabled:opacity-50 transition-colors cursor-pointer w-full sm:w-auto"
                 >
                   <Send className="w-3.5 h-3.5" />
                   {isCreating
@@ -896,8 +900,8 @@ export default function NotificationsPage() {
             </div>
           </div>
 
-          {/* Right Dual Live Preview (6 cols) */}
-          <div className="lg:col-span-6 lg:sticky lg:top-20">
+          {/* Right Dual Live Preview (6 cols on xl) */}
+          <div className="min-w-0 xl:col-span-6 xl:sticky xl:top-20">
             <NotificationLivePreview
               title={title}
               body={body}
@@ -916,14 +920,14 @@ export default function NotificationsPage() {
 
       {/* TAB 2: SENT HISTORY & DELIVERY REPORTS */}
       {isManager && activeTab === "history" && (
-        <div className="rounded-md border border-border bg-card p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="min-w-0 rounded-md border border-border bg-card p-4 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <SearchBar
               placeholder="Search title, message, or tag..."
-              className="w-full md:w-72"
+              className="w-full lg:w-72"
             />
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="w-40">
+            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
+              <div className="w-full sm:w-40">
                 <AppSelect
                   value={styleFilter}
                   onChange={(v) => setStyleFilter(v as NotificationStyle | "")}
@@ -937,7 +941,7 @@ export default function NotificationsPage() {
                 />
               </div>
 
-              <div className="w-56">
+              <div className="w-full sm:w-56">
                 <AppSelect
                   value={audienceFilter}
                   onChange={(v) =>
@@ -1026,11 +1030,11 @@ export default function NotificationsPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 w-full lg:w-auto">
                     <button
                       type="button"
                       onClick={() => setReportCampaignId(camp.id)}
-                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded border border-primary bg-primary/10 text-primary text-xs font-medium hover:bg-primary/15 transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded border border-primary bg-primary/10 text-primary text-xs font-medium hover:bg-primary/15 transition-colors cursor-pointer flex-1 sm:flex-initial"
                     >
                       <BarChart3 className="w-3.5 h-3.5" />
                       Delivery Report
@@ -1041,7 +1045,7 @@ export default function NotificationsPage() {
                         <button
                           type="button"
                           onClick={() => loadCampaignIntoComposer(camp)}
-                          className="inline-flex items-center gap-1 h-8 px-2.5 rounded border border-border bg-card text-xs font-medium hover:bg-muted transition-colors cursor-pointer"
+                          className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded border border-border bg-card text-xs font-medium hover:bg-muted transition-colors cursor-pointer flex-1 sm:flex-initial"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           Edit / Resend

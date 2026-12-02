@@ -56,14 +56,14 @@ export default function AutoRulesTab() {
   }
 
   return (
-    <div className="rounded-md border border-border bg-card p-5 space-y-5 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
+    <div className="min-w-0 rounded-md border border-border bg-card p-4 sm:p-5 space-y-5 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-primary" />
-            Automated Event Push Templates (Admin Control)
+            <SlidersHorizontal className="w-4 h-4 text-primary shrink-0" />
+            <span>Automated Event Push Templates (Admin Control)</span>
           </h3>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-muted-foreground mt-0.5 break-words">
             Customize automatic background push alerts triggered by deposits,
             returns, charges, missions, and account security. Variables like{" "}
             <code className="px-1 rounded bg-muted">{"{name}"}</code>,{" "}
@@ -79,18 +79,18 @@ export default function AutoRulesTab() {
           type="button"
           disabled={isSaving}
           onClick={handleSave}
-          className="inline-flex items-center gap-1.5 h-9 px-4 rounded bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark disabled:opacity-50 transition-colors cursor-pointer shrink-0 w-full sm:w-auto"
         >
           <Save className="w-3.5 h-3.5" />
           {isSaving ? "Saving..." : "Save Auto Rules"}
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {rules.map((rule, idx) => (
           <div
             key={rule.key}
-            className="rounded border border-border bg-background p-4 space-y-3"
+            className="min-w-0 rounded border border-border bg-background p-4 space-y-3"
           >
             <div className="flex items-start justify-between gap-3">
               <div>

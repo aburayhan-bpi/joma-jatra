@@ -12,6 +12,8 @@ import {
   useUnsubscribePushMutation,
   useUpdateNotificationPrefsMutation,
 } from "@/redux/api/notifications/notificationsApi";
+import { selectUser } from "@/redux/features/user/authSlice";
+import { useAppSelector } from "@/redux/hook";
 import { NotificationStyle } from "@/types/backend";
 import { INotificationPreferences } from "@/types/global";
 import { getApiErrorMessage } from "@/utils/formatMoney";
@@ -26,6 +28,7 @@ import {
   Megaphone,
   Monitor,
   PartyPopper,
+  RefreshCw,
   Send,
   Smartphone,
   Trash2,
@@ -88,12 +91,18 @@ function StyleVectorIcon({ style }: { style: NotificationStyle }) {
 }
 
 export default function DeviceAndInboxTab() {
+  const user = useAppSelector(selectUser);
+  const isAdmin = user?.role === "ADMIN";
   const searchParams = useSearchParams();
   const page = Number(searchParams.get("page") || "1");
   const search = searchParams.get("search") || "";
 
-  const { data: configRes, isLoading: loadingConfig } =
-    useGetNotificationConfigQuery();
+  const {
+    data: configRes,
+    isLoading: loadingConfig,
+    isError: configError,
+    refetch: refetchConfig,
+  } = useGetNotificationConfigQuery();
   const { data: inboxRes, isLoading: loadingInbox } =
     useGetNotificationInboxQuery({ page, limit: 8, search });
 
@@ -114,19 +123,26 @@ export default function DeviceAndInboxTab() {
 
   useEffect(() => {
     let active = true;
-    getActiveBrowserPushSubscription()
+    // Detect browser capabilities immediately without stalling if SW registration takes time
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setSupported(isPushSupportedInBrowser());
+      setPermission(getBrowserNotificationPermission());
+    });
+
+    const timeout = new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), 2500),
+    );
+    Promise.race([getActiveBrowserPushSubscription(), timeout])
       .then((sub) => {
         if (!active) return;
-        setSupported(isPushSupportedInBrowser());
-        setPermission(getBrowserNotificationPermission());
         setBrowserEndpoint(sub?.endpoint || null);
       })
       .catch(() => {
         if (!active) return;
-        setSupported(isPushSupportedInBrowser());
-        setPermission(getBrowserNotificationPermission());
         setBrowserEndpoint(null);
       });
+
     return () => {
       active = false;
     };
@@ -134,7 +150,7 @@ export default function DeviceAndInboxTab() {
 
   const handleEnableOnDevice = async () => {
     if (!config?.vapidPublicKey) {
-      toast.error("Push VAPID keys are not configured on the server yet.");
+      toast.error("Push VAPID keys are not configured on this server yet.");
       return;
     }
     try {
@@ -188,9 +204,11 @@ export default function DeviceAndInboxTab() {
   const handleSendTest = async () => {
     try {
       const res = await sendTestPush().unwrap();
-      const sent = res.data?.sent || 0;
-      if (sent > 0) {
-        toast.success(`Test notification sent to ${sent} active device(s)`);
+      const accepted = res.data?.acceptedCount || 0;
+      if (accepted > 0) {
+        toast.success(
+          `Test notification sent to ${accepted} active device(s)`,
+        );
       } else {
         toast.error("No active push devices found — enable Push above first.");
       }
@@ -203,16 +221,16 @@ export default function DeviceAndInboxTab() {
   const inboxMeta = inboxRes?.meta;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 min-w-0">
       {/* Top 2-column Device Setup & Category Preferences */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
         {/* Left: This Device & Registered Devices */}
-        <div className="rounded-md border border-border bg-card p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
+        <div className="min-w-0 rounded-md border border-border bg-card p-4 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
+          <div className="flex flex-wrap items-start justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
               <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                <Bell className="w-4 h-4 text-primary" />
-                Background Push on This Device
+                <Bell className="w-4 h-4 text-primary shrink-0" />
+                <span>Background Push on This Device</span>
               </h3>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Receive alerts even when this browser tab or app is closed. Zero
@@ -221,11 +239,11 @@ export default function DeviceAndInboxTab() {
             </div>
 
             {browserEndpoint ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-medium">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-medium shrink-0">
                 <CheckCircle2 className="w-3 h-3" /> Active Here
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[3px] bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-medium shrink-0">
                 <BellOff className="w-3 h-3" /> Not Active
               </span>
             )}
@@ -235,8 +253,32 @@ export default function DeviceAndInboxTab() {
             <div className="py-4 flex justify-center">
               <InlineLoader />
             </div>
+          ) : configError ? (
+            <div className="p-3 rounded border border-rose-200 bg-rose-50 text-xs text-rose-800 flex flex-wrap items-center justify-between gap-2">
+              <span>Could not load push configuration from the server.</span>
+              <button
+                type="button"
+                onClick={() => refetchConfig()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-rose-300 bg-white text-rose-800 font-medium hover:bg-rose-100 cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" /> Retry
+              </button>
+            </div>
           ) : (
             <>
+              {!config?.vapidConfigured && (
+                <div className="p-3 rounded border border-amber-200 bg-amber-50 text-xs text-amber-900 space-y-1">
+                  <div className="font-semibold">
+                    Push Keys Missing on This Server
+                  </div>
+                  <p className="leading-relaxed">
+                    {isAdmin
+                      ? "Add NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT in Vercel Project Settings -> Environment Variables and redeploy to activate Web Push on your hosted domain."
+                      : "Background Web Push has not been configured on this deployment by the group Admin yet."}
+                  </p>
+                </div>
+              )}
+
               {!supported && (
                 <div className="p-3 rounded border border-amber-200 bg-amber-50 text-xs text-amber-900">
                   This browser does not support Web Push. On iPhone/iPad, tap{" "}
@@ -252,7 +294,7 @@ export default function DeviceAndInboxTab() {
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
                 {!browserEndpoint ? (
                   <button
                     type="button"
@@ -260,7 +302,7 @@ export default function DeviceAndInboxTab() {
                       !supported || isSubscribing || !config?.vapidConfigured
                     }
                     onClick={handleEnableOnDevice}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark disabled:opacity-50 transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded bg-primary text-primary-foreground text-xs font-medium hover:bg-brand-dark disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     <Bell className="w-3.5 h-3.5" />
                     {isSubscribing
@@ -273,7 +315,7 @@ export default function DeviceAndInboxTab() {
                       type="button"
                       disabled={isTesting}
                       onClick={handleSendTest}
-                      className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded border border-primary bg-primary/10 text-primary text-xs font-medium hover:bg-primary/15 disabled:opacity-50 transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded border border-primary bg-primary/10 text-primary text-xs font-medium hover:bg-primary/15 disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <Send className="w-3.5 h-3.5" />
                       {isTesting ? "Sending..." : "Send Test Push"}
@@ -282,7 +324,7 @@ export default function DeviceAndInboxTab() {
                       type="button"
                       disabled={isUnsubscribing}
                       onClick={handleDisableCurrentDevice}
-                      className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded border border-border bg-card text-muted-foreground text-xs font-medium hover:text-foreground hover:bg-muted disabled:opacity-50 transition-colors cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded border border-border bg-card text-muted-foreground text-xs font-medium hover:text-foreground hover:bg-muted disabled:opacity-50 transition-colors cursor-pointer"
                     >
                       <BellOff className="w-3.5 h-3.5" />
                       Disable Here
@@ -308,15 +350,15 @@ export default function DeviceAndInboxTab() {
                       return (
                         <div
                           key={dev.id}
-                          className="flex items-center justify-between gap-2 px-3 py-2 rounded border border-border bg-background text-xs"
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded border border-border bg-background text-xs min-w-0"
                         >
-                          <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
                             {dev.platform === "mobile" ? (
                               <Smartphone className="w-3.5 h-3.5 text-primary shrink-0" />
                             ) : (
                               <Monitor className="w-3.5 h-3.5 text-primary shrink-0" />
                             )}
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1">
                               <div className="font-medium text-foreground truncate">
                                 {dev.deviceLabel}{" "}
                                 {isCurrent && (
@@ -326,7 +368,7 @@ export default function DeviceAndInboxTab() {
                                 )}
                               </div>
                               {dev.lastError && (
-                                <div className="text-[10px] text-rose-600 truncate">
+                                <div className="text-[10px] text-rose-600 break-words">
                                   {dev.lastError}
                                 </div>
                               )}
@@ -336,7 +378,7 @@ export default function DeviceAndInboxTab() {
                             type="button"
                             onClick={() => handleRemoveDevice(dev.id)}
                             title="Remove device"
-                            className="p-1.5 rounded text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                            className="p-1.5 rounded text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer shrink-0"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -351,7 +393,7 @@ export default function DeviceAndInboxTab() {
         </div>
 
         {/* Right: Category Preferences with Custom Switch Controls */}
-        <div className="rounded-md border border-border bg-card p-5 space-y-3 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
+        <div className="min-w-0 rounded-md border border-border bg-card p-4 sm:p-5 space-y-3 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
           <div>
             <h3 className="text-sm font-semibold text-foreground">
               Alert Category Preferences
@@ -367,9 +409,9 @@ export default function DeviceAndInboxTab() {
               return (
                 <div
                   key={item.key}
-                  className="flex items-center justify-between gap-3 py-2.5"
+                  className="flex items-start sm:items-center justify-between gap-3 py-2.5"
                 >
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <div className="text-xs font-medium text-foreground">
                       {item.label}
                     </div>
@@ -383,7 +425,7 @@ export default function DeviceAndInboxTab() {
                     aria-checked={checked}
                     disabled={isSavingPrefs || loadingConfig}
                     onClick={() => handleTogglePref(item.key, !checked)}
-                    className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 ${
+                    className={`relative mt-0.5 sm:mt-0 inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 ${
                       checked
                         ? "border-primary bg-primary"
                         : "border-border bg-muted"
@@ -403,9 +445,9 @@ export default function DeviceAndInboxTab() {
       </div>
 
       {/* Personal Notification Inbox */}
-      <div className="rounded-md border border-border bg-card p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
+      <div className="min-w-0 rounded-md border border-border bg-card p-4 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <h3 className="text-sm font-semibold text-foreground">
               My Notification Inbox
             </h3>
@@ -434,12 +476,12 @@ export default function DeviceAndInboxTab() {
             {inboxItems.map((item) => (
               <div
                 key={item.id}
-                className="rounded border border-border bg-background p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="rounded border border-border bg-background p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0"
               >
-                <div className="space-y-1 min-w-0">
+                <div className="space-y-1 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <StyleVectorIcon style={item.style} />
-                    <span className="text-sm font-semibold text-foreground">
+                    <span className="text-sm font-semibold text-foreground break-words">
                       {item.title}
                     </span>
                     {item.badgeText && (
@@ -448,10 +490,10 @@ export default function DeviceAndInboxTab() {
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-muted-foreground whitespace-pre-line">
+                  <p className="text-xs text-muted-foreground whitespace-pre-line break-words">
                     {item.body}
                   </p>
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground pt-1">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground pt-1">
                     <span>
                       From {item.sentBy?.name || "Management"} &middot;{" "}
                       {new Date(item.sentAt).toLocaleString("en-GB", {
@@ -473,7 +515,7 @@ export default function DeviceAndInboxTab() {
                 {item.clickUrl && (
                   <Link
                     href={item.clickUrl}
-                    className="inline-flex items-center gap-1.5 h-8 px-3 rounded border border-border bg-card text-xs font-medium text-foreground hover:bg-muted transition-colors shrink-0 cursor-pointer"
+                    className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded border border-border bg-card text-xs font-medium text-foreground hover:bg-muted transition-colors shrink-0 w-full sm:w-auto cursor-pointer"
                   >
                     Open <ExternalLink className="w-3 h-3" />
                   </Link>

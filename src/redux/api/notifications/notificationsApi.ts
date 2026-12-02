@@ -74,7 +74,7 @@ const notificationsApi = baseApi.injectEndpoints({
     }),
 
     sendTestPush: builder.mutation<
-      IBaseResponse<{ sent: number; failed: number }>,
+      IBaseResponse<{ devicesTargeted: number; acceptedCount: number }>,
       void
     >({
       query: () => ({

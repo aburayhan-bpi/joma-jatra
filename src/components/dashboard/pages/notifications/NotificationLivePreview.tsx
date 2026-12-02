@@ -100,17 +100,17 @@ export default function NotificationLivePreview({
     : "bg-white/94 text-[#111827] border-black/5";
 
   return (
-    <div className="rounded-md border border-border bg-card shadow-[0_1px_2px_rgba(7,42,31,0.04)] overflow-hidden">
+    <div className="min-w-0 w-full rounded-md border border-border bg-card shadow-[0_1px_2px_rgba(7,42,31,0.04)] overflow-hidden">
       {/* Header Bar */}
-      <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border bg-muted/25">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 border-b border-border bg-muted/25">
         <div className="flex items-center gap-2 min-w-0">
           {meta.icon}
-          <div>
+          <div className="min-w-0">
             <h3 className="text-xs font-semibold text-foreground leading-tight">
               Live Device Preview
             </h3>
             <p className="text-[11px] text-muted-foreground leading-tight mt-0.5">
-              Desktop toast &amp; mobile lock screen update as you type
+              Desktop toast &amp; mobile lock screen update live
             </p>
           </div>
         </div>
@@ -188,21 +188,21 @@ export default function NotificationLivePreview({
         )}
 
         {/* Dual Realistic Device Previews */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2 gap-4 items-start">
           {/* 1. Desktop Chrome / Windows Notification */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-[11px] font-medium text-muted-foreground">
-              <span className="inline-flex items-center gap-1.5">
+          <div className="space-y-2 min-w-0">
+            <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5 shrink-0">
                 <Monitor className="w-3.5 h-3.5" />
                 Desktop Notification
               </span>
-              <span className="font-mono text-[10px] truncate max-w-[140px]">
+              <span className="font-mono text-[10px] truncate min-w-0">
                 {clickUrl || "/dashboard"}
               </span>
             </div>
 
             <div
-              className={`rounded-md border p-4 ${
+              className={`rounded-md border p-3 sm:p-4 ${
                 darkOS
                   ? "bg-[#111417] border-[#262b30]"
                   : "bg-[#f4f6f5] border-border"
@@ -282,13 +282,13 @@ export default function NotificationLivePreview({
           </div>
 
           {/* 2. Mobile Lock Screen Notification */}
-          <div className="space-y-2">
+          <div className="space-y-2 min-w-0">
             <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
               <Smartphone className="w-3.5 h-3.5" />
               <span>Mobile Lock Screen</span>
             </div>
 
-            <div className="mx-auto max-w-[290px] rounded-[20px] border-[3px] border-[#2c333a] bg-[#1b2228] p-3 shadow-sm">
+            <div className="mx-auto w-full max-w-[290px] rounded-[20px] border-[3px] border-[#2c333a] bg-[#1b2228] p-3 shadow-sm">
               {/* Minimal Lock Screen Clock */}
               <div className="text-center pt-1 pb-3.5 text-white/95 space-y-0.5">
                 <Lock className="w-3 h-3 mx-auto text-white/60 mb-1" />
