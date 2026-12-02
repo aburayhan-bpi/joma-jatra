@@ -29,6 +29,7 @@ import {
   buildRoleChangedEmail,
   buildWelcomeMemberEmail,
 } from "../../shared/email-templates";
+import { dispatchAutoEventPush } from "../notifications/notification.service";
 import {
   formatYearMonth,
   normalizeTrxId,
@@ -342,6 +343,13 @@ export async function updateMember(
         }),
       }),
     ]);
+
+    void dispatchAutoEventPush({
+      eventKey: "SECURITY_ALERT",
+      recipientUserIds: [user._id.toString()],
+      vars: { name: user.name, action: `Login email updated from ${previousEmail} to ${user.email}` },
+      clickUrl: "/dashboard/profile",
+    });
   }
 
   const details = await getMemberDetails(memberId);
@@ -453,6 +461,13 @@ export async function changeMemberRole(
       }),
     });
 
+    void dispatchAutoEventPush({
+      eventKey: "SECURITY_ALERT",
+      recipientUserIds: [user._id.toString()],
+      vars: { name: user.name, action: `Role updated from ${previousRole} to ADMIN by ${actor.name}` },
+      clickUrl: "/dashboard/profile",
+    });
+
     return getMemberDetails(memberId);
   }
 
@@ -496,6 +511,13 @@ export async function changeMemberRole(
       newRole,
       changedByName: actor.name,
     }),
+  });
+
+  void dispatchAutoEventPush({
+    eventKey: "SECURITY_ALERT",
+    recipientUserIds: [user._id.toString()],
+    vars: { name: user.name, action: `Role changed from ${previousRole} to ${newRole} by ${actor.name}` },
+    clickUrl: "/dashboard/profile",
   });
 
   return getMemberDetails(memberId);
@@ -849,6 +871,15 @@ export async function resetMemberPasswordByAdmin(
         resetByName: actor.name,
         appBaseUrl,
       }),
+    });
+  }
+
+  if (!isSelf) {
+    void dispatchAutoEventPush({
+      eventKey: "SECURITY_ALERT",
+      recipientUserIds: [user._id.toString()],
+      vars: { name: user.name, action: `Your login password was reset by ${actor.name}` },
+      clickUrl: "/dashboard/profile",
     });
   }
 

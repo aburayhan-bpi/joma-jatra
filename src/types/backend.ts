@@ -100,6 +100,7 @@ export const ACTIVITY_ENTITIES = [
   "CHARGE",
   "AUTH",
   "SYSTEM",
+  "NOTIFICATION",
 ] as const;
 export type ActivityEntity = (typeof ACTIVITY_ENTITIES)[number];
 
@@ -132,3 +133,52 @@ export const CHARGE_ALLOCATION_SOURCES = [
   "TRANSFER_FEE",
 ] as const;
 export type ChargeAllocationSource = (typeof CHARGE_ALLOCATION_SOURCES)[number];
+
+/* ==========================================================================
+   PUSH & MULTI-CHANNEL NOTIFICATION MODULE
+   ========================================================================== */
+
+export const NOTIFICATION_STYLES = [
+  "ANNOUNCEMENT",
+  "CELEBRATION",
+  "NUDGE",
+  "URGENT",
+] as const;
+export type NotificationStyle = (typeof NOTIFICATION_STYLES)[number];
+
+export const NOTIFICATION_AUDIENCES = [
+  "ALL_ACTIVE",
+  "UNPAID_THIS_MONTH",
+  "MANAGERS",
+  "MEMBERS_ONLY",
+  "CUSTOM_USERS",
+] as const;
+export type NotificationAudience = (typeof NOTIFICATION_AUDIENCES)[number];
+
+export const NOTIFICATION_CHANNELS = ["PUSH", "EMAIL", "BOTH"] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+
+export const PUSH_DELIVERY_STATUSES = [
+  "DISPATCHED",
+  "SHOWN",
+  "CLICKED",
+  "NO_DEVICE",
+  "FAILED",
+  "SKIPPED",
+] as const;
+export type PushDeliveryStatus = (typeof PUSH_DELIVERY_STATUSES)[number];
+
+export const EMAIL_DELIVERY_STATUSES = ["SENT", "FAILED", "SKIPPED"] as const;
+export type EmailDeliveryStatus = (typeof EMAIL_DELIVERY_STATUSES)[number];
+
+export const AUTO_NOTIFICATION_EVENT_KEYS = [
+  "DEPOSIT_SUBMITTED",
+  "DEPOSIT_REVIEWED",
+  "RETURN_REQUESTED",
+  "RETURN_REVIEWED",
+  "ACCOUNT_CHARGE",
+  "GROUP_MISSION",
+  "SECURITY_ALERT",
+] as const;
+export type AutoNotificationEventKey =
+  (typeof AUTO_NOTIFICATION_EVENT_KEYS)[number];

@@ -33,6 +33,7 @@ import {
 } from "../../shared/pagination";
 import { logActivity } from "../activity-logs/activity-log.service";
 import { UserModel } from "../members/user.model";
+import { dispatchAutoEventPush } from "../notifications/notification.service";
 import { PaymentAccountModel } from "../payment-accounts/payment-account.model";
 import { DepositReturnModel } from "../returns/deposit-return.model";
 import { DepositModel } from "./deposit.model";
@@ -294,6 +295,28 @@ export async function createDeposit(
       trxId: deposit.trxId,
       noteOrReason: deposit.note,
       appBaseUrl: requestOrigin,
+    });
+
+    const managers = await UserModel.find({
+      status: "ACTIVE",
+      isDeleted: false,
+      role: { $in: ["ADMIN", "CASHIER"] },
+      _id: { $ne: toObjectId(actor.id, "actorId") },
+    })
+      .select("_id")
+      .lean();
+    void dispatchAutoEventPush({
+      eventKey: "DEPOSIT_SUBMITTED",
+      recipientUserIds: managers.map((m) => m._id.toString()),
+      vars: { name: targetMember.name, amount: deposit.amount, month },
+      clickUrl: "/dashboard/deposits?status=PENDING",
+    });
+  } else if (status === "APPROVED" && targetMember._id.toString() !== actor.id) {
+    void dispatchAutoEventPush({
+      eventKey: "DEPOSIT_REVIEWED",
+      recipientUserIds: [targetMember._id.toString()],
+      vars: { amount: deposit.amount, month, status: "approved" },
+      clickUrl: "/dashboard/deposits",
     });
   }
 
@@ -581,6 +604,17 @@ export async function reviewDeposit(
       }),
     });
   }
+
+  void dispatchAutoEventPush({
+    eventKey: "DEPOSIT_REVIEWED",
+    recipientUserIds: [updatedDeposit.memberId.toString()],
+    vars: {
+      amount: updatedDeposit.amount,
+      month: updatedDeposit.month,
+      status: input.status.toLowerCase(),
+    },
+    clickUrl: "/dashboard/deposits",
+  });
 
   return getDepositById(updatedDeposit._id.toString());
 }

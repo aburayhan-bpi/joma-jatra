@@ -77,6 +77,19 @@ activityLogSchema.index({ targetMemberId: 1, createdAt: -1 });
 activityLogSchema.index({ entityType: 1, createdAt: -1 });
 activityLogSchema.index({ createdAt: -1 });
 
+// Refresh cached Mongoose model during Next.js dev hot-reload if new entity/action enums were added
+const cachedActivityLog = mongoose.models.ActivityLog;
+if (cachedActivityLog) {
+  const entityEnum = (
+    cachedActivityLog.schema.path("entityType") as
+      | { enumValues?: string[] }
+      | undefined
+  )?.enumValues;
+  if (!entityEnum || !entityEnum.includes("NOTIFICATION")) {
+    mongoose.deleteModel("ActivityLog");
+  }
+}
+
 export const ActivityLogModel: Model<IActivityLogDocument> =
   mongoose.models.ActivityLog ||
   mongoose.model<IActivityLogDocument>("ActivityLog", activityLogSchema);

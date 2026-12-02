@@ -56,6 +56,10 @@
     {
       "key": "cronSecret",
       "value": ""
+    },
+    {
+      "key": "campaignId",
+      "value": ""
     }
   ],
   "auth": {
@@ -3274,6 +3278,1059 @@
                 }
               ],
               "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Scheduled automated backup skipped\",\n  \"data\": {\n    \"executed\": false,\n    \"reason\": \"Auto-backup is currently paused in System & Backups policy.\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "11. Push & Customizable Notifications",
+      "item": [
+        {
+          "name": "1. Get Push Config, My Devices & Preferences",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "config"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/config",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "config"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Notification configuration fetched successfully\",\n  \"meta\": null,\n  \"data\": {\n    \"vapidConfigured\": true,\n    \"vapidPublicKey\": \"BGI3IThD9m88EB9ZIKQ9tZdytRgxn8dAElkOuYnldfs1i3Ze4WNQN1Hx4c7EFiGD1cE0cABpaTGGsitC9CI4wiI\",\n    \"smtpConfigured\": true,\n    \"myDevices\": [\n      {\n        \"id\": \"66f100000000000000000001\",\n        \"endpoint\": \"https://fcm.googleapis.com/fcm/send/sample-token\",\n        \"deviceLabel\": \"Chrome on Android\",\n        \"platform\": \"mobile\",\n        \"isActive\": true,\n        \"createdAt\": \"2026-12-02T10:00:00.000Z\"\n      }\n    ],\n    \"myPreferences\": {\n      \"allowApprovals\": true,\n      \"allowTransactions\": true,\n      \"allowCharges\": true,\n      \"allowMilestones\": true,\n      \"allowAnnouncements\": true\n    }\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "2. Subscribe Browser Device for Web Push",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/subscribe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "subscribe"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/example-endpoint-token\",\n  \"keys\": {\n    \"p256dh\": \"BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM\",\n    \"auth\": \"tBHItJI5svbpez7KI4CCXg\"\n  },\n  \"deviceLabel\": \"Chrome on Windows\",\n  \"platform\": \"desktop\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/subscribe",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "subscribe"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/example-endpoint-token\",\n  \"keys\": {\n    \"p256dh\": \"BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM\",\n    \"auth\": \"tBHItJI5svbpez7KI4CCXg\"\n  },\n  \"deviceLabel\": \"Chrome on Windows\",\n  \"platform\": \"desktop\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 201,\n  \"message\": \"Push notifications enabled for this device\",\n  \"meta\": null,\n  \"data\": {\n    \"id\": \"66f100000000000000000001\",\n    \"deviceLabel\": \"Chrome on Windows\",\n    \"platform\": \"desktop\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "3. Unsubscribe Browser Device",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/subscribe",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "subscribe"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/example-endpoint-token\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/subscribe",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "subscribe"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/example-endpoint-token\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Push subscription removed\",\n  \"meta\": null,\n  \"data\": {\n    \"removed\": true\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "4. Update My Notification Preferences",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/preferences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "preferences"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"allowApprovals\": true,\n  \"allowTransactions\": true,\n  \"allowCharges\": true,\n  \"allowMilestones\": true,\n  \"allowAnnouncements\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/preferences",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "preferences"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"allowApprovals\": true,\n  \"allowTransactions\": true,\n  \"allowCharges\": true,\n  \"allowMilestones\": true,\n  \"allowAnnouncements\": true\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Notification preferences updated\",\n  \"meta\": null,\n  \"data\": {\n    \"allowApprovals\": true,\n    \"allowTransactions\": true,\n    \"allowCharges\": true,\n    \"allowMilestones\": true,\n    \"allowAnnouncements\": true\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "5. Send Test Push to My Devices",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "test"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/test",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "test"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Test push notification sent\",\n  \"meta\": null,\n  \"data\": {\n    \"sent\": 1,\n    \"failed\": 0\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "6. My Notification Inbox (Paginated + Search)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/inbox?page=1&limit=10&search=",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "inbox"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "search",
+                  "value": ""
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/inbox?page=1&limit=10&search=",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "inbox"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "10"
+                    },
+                    {
+                      "key": "search",
+                      "value": ""
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Notification inbox fetched successfully\",\n  \"meta\": {\n    \"page\": 1,\n    \"limit\": 10,\n    \"total\": 1,\n    \"totalPage\": 1\n  },\n  \"data\": [\n    {\n      \"id\": \"66f100000000000000000099\",\n      \"title\": \"Monthly Deposit Reminder\",\n      \"body\": \"Please submit your deposit before Friday.\",\n      \"style\": \"NUDGE\",\n      \"badgeText\": \"Due Soon\",\n      \"iconEmoji\": \"⏰\",\n      \"imageUrl\": \"\",\n      \"clickUrl\": \"/dashboard/deposits?action=new\",\n      \"actions\": [\n        {\n          \"title\": \"Add Deposit\",\n          \"url\": \"/dashboard/deposits?action=new\"\n        }\n      ],\n      \"sentAt\": \"2026-12-02T10:15:00.000Z\",\n      \"pushStatus\": \"SHOWN\",\n      \"emailStatus\": \"SENT\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "7. List Custom Campaigns History (Admin & Cashier)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/campaigns?page=1&limit=10&search=&style=&audience=&onlyDeleted=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "campaigns"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                },
+                {
+                  "key": "search",
+                  "value": ""
+                },
+                {
+                  "key": "style",
+                  "value": ""
+                },
+                {
+                  "key": "audience",
+                  "value": ""
+                },
+                {
+                  "key": "onlyDeleted",
+                  "value": "false"
+                }
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/campaigns?page=1&limit=10&search=&style=&audience=&onlyDeleted=false",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "campaigns"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "limit",
+                      "value": "10"
+                    },
+                    {
+                      "key": "search",
+                      "value": ""
+                    },
+                    {
+                      "key": "style",
+                      "value": ""
+                    },
+                    {
+                      "key": "audience",
+                      "value": ""
+                    },
+                    {
+                      "key": "onlyDeleted",
+                      "value": "false"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Notification history fetched successfully\",\n  \"meta\": {\n    \"page\": 1,\n    \"limit\": 10,\n    \"total\": 1,\n    \"totalPage\": 1\n  },\n  \"data\": [\n    {\n      \"id\": \"66f100000000000000000099\",\n      \"title\": \"Monthly Deposit Reminder\",\n      \"style\": \"NUDGE\",\n      \"audience\": \"UNPAID_THIS_MONTH\",\n      \"channel\": \"BOTH\",\n      \"sentByRole\": \"CASHIER\",\n      \"dispatchCount\": 1,\n      \"stats\": {\n        \"totalTargets\": 6,\n        \"pushDispatched\": 5,\n        \"pushShown\": 4,\n        \"pushClicked\": 2,\n        \"pushNoDevice\": 1,\n        \"pushFailed\": 0,\n        \"emailSent\": 6,\n        \"emailFailed\": 0\n      }\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "8. Create & Send Custom Notification (Admin & Cashier)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/campaigns",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "campaigns"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"December Deposit Reminder\",\n  \"body\": \"Please submit your monthly deposit before the 10th to keep your streak intact.\",\n  \"style\": \"NUDGE\",\n  \"badgeText\": \"Due Soon\",\n  \"iconEmoji\": \"⏰\",\n  \"imageUrl\": \"\",\n  \"clickUrl\": \"/dashboard/deposits?action=new\",\n  \"actions\": [\n    {\n      \"title\": \"Pay Deposit\",\n      \"url\": \"/dashboard/deposits?action=new\"\n    },\n    {\n      \"title\": \"Monthly Sheet\",\n      \"url\": \"/dashboard/monthly-sheet\"\n    }\n  ],\n  \"audience\": \"UNPAID_THIS_MONTH\",\n  \"targetUserIds\": [],\n  \"channel\": \"BOTH\",\n  \"requireInteraction\": false,\n  \"silent\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/campaigns",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "campaigns"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"December Deposit Reminder\",\n  \"body\": \"Please submit your monthly deposit before the 10th to keep your streak intact.\",\n  \"style\": \"NUDGE\",\n  \"badgeText\": \"Due Soon\",\n  \"iconEmoji\": \"⏰\",\n  \"imageUrl\": \"\",\n  \"clickUrl\": \"/dashboard/deposits?action=new\",\n  \"actions\": [\n    {\n      \"title\": \"Pay Deposit\",\n      \"url\": \"/dashboard/deposits?action=new\"\n    },\n    {\n      \"title\": \"Monthly Sheet\",\n      \"url\": \"/dashboard/monthly-sheet\"\n    }\n  ],\n  \"audience\": \"UNPAID_THIS_MONTH\",\n  \"targetUserIds\": [],\n  \"channel\": \"BOTH\",\n  \"requireInteraction\": false,\n  \"silent\": false\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 201,\n  \"message\": \"Notification dispatched successfully\",\n  \"meta\": null,\n  \"data\": {\n    \"id\": \"66f100000000000000000099\",\n    \"title\": \"December Deposit Reminder\",\n    \"style\": \"NUDGE\",\n    \"audience\": \"UNPAID_THIS_MONTH\",\n    \"channel\": \"BOTH\",\n    \"dispatchCount\": 1,\n    \"stats\": {\n      \"totalTargets\": 5,\n      \"pushDispatched\": 4,\n      \"pushShown\": 0,\n      \"pushClicked\": 0,\n      \"pushNoDevice\": 1,\n      \"pushFailed\": 0,\n      \"emailSent\": 5,\n      \"emailFailed\": 0\n    }\n  }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json?.data?.id) { pm.collectionVariables.set(\"campaignId\", json.data.id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9. Get Campaign Per-User Delivery Report (Admin & Cashier)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/campaigns/{{campaignId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "campaigns",
+                "{{campaignId}}"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/campaigns/{{campaignId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "campaigns",
+                    "{{campaignId}}"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Notification delivery report fetched successfully\",\n  \"meta\": null,\n  \"data\": {\n    \"id\": \"{{campaignId}}\",\n    \"title\": \"December Deposit Reminder\",\n    \"recipients\": [\n      {\n        \"userId\": \"66f100000000000000000010\",\n        \"name\": \"Sample Member\",\n        \"email\": \"member.demo@example.com\",\n        \"role\": \"MEMBER\",\n        \"pushStatus\": \"SHOWN\",\n        \"emailStatus\": \"SENT\",\n        \"devicesTargeted\": 1,\n        \"pushAcceptedCount\": 1,\n        \"pushShownAt\": \"2026-12-02T10:15:02.000Z\",\n        \"emailSentAt\": \"2026-12-02T10:15:01.000Z\"\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "10. Edit & Resend Campaign (All / Failed Only / Single User)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/campaigns/{{campaignId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "campaigns",
+                "{{campaignId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Updated: December Deposit Reminder\",\n  \"resendMode\": \"FAILED_ONLY\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/campaigns/{{campaignId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "campaigns",
+                    "{{campaignId}}"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Updated: December Deposit Reminder\",\n  \"resendMode\": \"FAILED_ONLY\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Notification updated and resent successfully\",\n  \"meta\": null,\n  \"data\": {\n    \"id\": \"{{campaignId}}\",\n    \"title\": \"Updated: December Deposit Reminder\",\n    \"dispatchCount\": 2\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "11. Soft Delete Campaign (Move to Trash)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/campaigns/{{campaignId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "campaigns",
+                "{{campaignId}}"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "DELETE",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/campaigns/{{campaignId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "campaigns",
+                    "{{campaignId}}"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Notification moved to trash\",\n  \"meta\": null,\n  \"data\": {\n    \"deleted\": true\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "12. Restore Campaign from Trash (Admin Only)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/campaigns/{{campaignId}}/restore",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "campaigns",
+                "{{campaignId}}",
+                "restore"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/campaigns/{{campaignId}}/restore",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "campaigns",
+                    "{{campaignId}}",
+                    "restore"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Notification restored from trash\",\n  \"meta\": null,\n  \"data\": {\n    \"id\": \"{{campaignId}}\",\n    \"isDeleted\": false\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "13. Get Auto-Event Push Rules",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "rules"
+              ]
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/rules",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "rules"
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Auto-notification rules fetched successfully\",\n  \"meta\": null,\n  \"data\": [\n    {\n      \"key\": \"DEPOSIT_SUBMITTED\",\n      \"label\": \"New Deposit Request (To Admin & Cashier)\",\n      \"enabled\": true,\n      \"titleTemplate\": \"New Deposit Request ({{amount}} BDT)\",\n      \"bodyTemplate\": \"{{name}} submitted a deposit for {{month}}. Tap to review.\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "14. Update Auto-Event Push Rules (Admin Only)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/rules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "rules"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"rules\": [\n    {\n      \"key\": \"DEPOSIT_SUBMITTED\",\n      \"label\": \"New Deposit Request (To Admin & Cashier)\",\n      \"description\": \"Fires when a member submits a deposit pending review.\",\n      \"enabled\": true,\n      \"titleTemplate\": \"New Deposit Request ({{amount}} BDT)\",\n      \"bodyTemplate\": \"{{name}} submitted a deposit for {{month}}. Tap to review.\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/rules",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "rules"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"rules\": [\n    {\n      \"key\": \"DEPOSIT_SUBMITTED\",\n      \"label\": \"New Deposit Request (To Admin & Cashier)\",\n      \"description\": \"Fires when a member submits a deposit pending review.\",\n      \"enabled\": true,\n      \"titleTemplate\": \"New Deposit Request ({{amount}} BDT)\",\n      \"bodyTemplate\": \"{{name}} submitted a deposit for {{month}}. Tap to review.\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Auto-notification rules updated successfully\",\n  \"meta\": null,\n  \"data\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "15. Service Worker Push Delivery Ack (Internal HMAC)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/notifications/ack",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "notifications",
+                "ack"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"campaignId\": \"66f100000000000000000099\",\n  \"userId\": \"66f100000000000000000010\",\n  \"ackToken\": \"hmac-sha256-hex-signature\",\n  \"event\": \"SHOWN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/notifications/ack",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "notifications",
+                    "ack"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"campaignId\": \"66f100000000000000000099\",\n  \"userId\": \"66f100000000000000000010\",\n  \"ackToken\": \"hmac-sha256-hex-signature\",\n  \"event\": \"SHOWN\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Delivery acknowledged\",\n  \"meta\": null,\n  \"data\": {\n    \"tracked\": true,\n    \"event\": \"SHOWN\"\n  }\n}"
             }
           ]
         }

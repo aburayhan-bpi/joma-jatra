@@ -22,6 +22,13 @@ export interface IUserDocument extends Document {
   leaveNote?: string | null;
   mustChangePassword: boolean;
   personalMonthlyGoal?: number;
+  notificationPrefs?: {
+    allowApprovals: boolean;
+    allowTransactions: boolean;
+    allowCharges: boolean;
+    allowMilestones: boolean;
+    allowAnnouncements: boolean;
+  };
   tokenVersion: number;
   resetOtp?: string | null;
   resetOtpExpires?: Date | null;
@@ -102,6 +109,13 @@ const userSchema = new Schema<IUserDocument>(
       min: 0,
       select: false,
     },
+    notificationPrefs: {
+      allowApprovals: { type: Boolean, default: true },
+      allowTransactions: { type: Boolean, default: true },
+      allowCharges: { type: Boolean, default: true },
+      allowMilestones: { type: Boolean, default: true },
+      allowAnnouncements: { type: Boolean, default: true },
+    },
     // Incremented on logout / password change / reset to immediately revoke old JWTs
     tokenVersion: {
       type: Number,
@@ -177,6 +191,7 @@ userSchema.methods.comparePassword = async function comparePassword(
 if (
   mongoose.models.User &&
   (!mongoose.models.User.schema.path("personalMonthlyGoal") ||
+    !mongoose.models.User.schema.path("notificationPrefs.allowApprovals") ||
     !mongoose.models.User.schema.path("tokenVersion") ||
     !mongoose.models.User.schema.path("resetOtpAttempts") ||
     !mongoose.models.User.schema.path("resetTokenId"))

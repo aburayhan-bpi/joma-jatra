@@ -63,3 +63,124 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+// Handle incoming Web Push notifications (even when the browser tab is closed)
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+
+  let payload = {};
+  try {
+    payload = event.data.json();
+  } catch {
+    payload = { title: "JomaJatra", body: event.data.text() };
+  }
+
+  const title = payload.title || "JomaJatra Update";
+  const actions = Array.isArray(payload.actions)
+    ? payload.actions
+        .filter((a) => a && a.title)
+        .slice(0, 2)
+        .map((a, idx) => ({
+          action: "action-" + idx,
+          title: String(a.title),
+        }))
+    : [];
+
+  const options = {
+    body: payload.body || "",
+    icon: payload.icon || "/icons/icon-192x192.png",
+    badge: payload.badge || "/icons/icon-192x192.png",
+    tag: payload.tag || (payload.campaignId ? "jj-" + payload.campaignId : "jj-alert"),
+    renotify: Boolean(payload.tag),
+    requireInteraction: Boolean(payload.requireInteraction),
+    silent: Boolean(payload.silent),
+    data: {
+      campaignId: payload.campaignId || "",
+      userId: payload.userId || "",
+      ackToken: payload.ackToken || "",
+      url: payload.url || "/dashboard/notifications",
+      actions: Array.isArray(payload.actions) ? payload.actions.slice(0, 2) : [],
+    },
+  };
+
+  if (payload.image) {
+    options.image = payload.image;
+  }
+  if (!payload.silent && Array.isArray(payload.vibrate)) {
+    options.vibrate = payload.vibrate;
+  }
+  if (actions.length > 0) {
+    options.actions = actions;
+  }
+
+  const ackShown =
+    payload.campaignId && payload.userId && payload.ackToken
+      ? fetch("/api/v1/notifications/ack", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            campaignId: payload.campaignId,
+            userId: payload.userId,
+            ackToken: payload.ackToken,
+            event: "SHOWN",
+          }),
+        }).catch(() => undefined)
+      : Promise.resolve();
+
+  event.waitUntil(
+    Promise.all([self.registration.showNotification(title, options), ackShown]),
+  );
+});
+
+// Handle notification click and custom action buttons
+self.addEventListener("notificationclick", (event) => {
+  const notification = event.notification;
+  const data = notification.data || {};
+  notification.close();
+
+  let targetUrl = data.url || "/dashboard/notifications";
+  if (event.action && event.action.startsWith("action-")) {
+    const idx = Number(event.action.replace("action-", ""));
+    const matched = Array.isArray(data.actions) ? data.actions[idx] : null;
+    if (matched && matched.url) {
+      targetUrl = matched.url;
+    }
+  }
+
+  const resolvedUrl = new URL(targetUrl, self.location.origin).href;
+
+  const ackClicked =
+    data.campaignId && data.userId && data.ackToken
+      ? fetch("/api/v1/notifications/ack", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            campaignId: data.campaignId,
+            userId: data.userId,
+            ackToken: data.ackToken,
+            event: "CLICKED",
+          }),
+        }).catch(() => undefined)
+      : Promise.resolve();
+
+  const focusOrOpen = self.clients
+    .matchAll({ type: "window", includeUncontrolled: true })
+    .then((clientList) => {
+      for (const client of clientList) {
+        if ("focus" in client && client.url.startsWith(self.location.origin)) {
+          return client.focus().then((focused) => {
+            if (focused && "navigate" in focused) {
+              return focused.navigate(resolvedUrl);
+            }
+            return focused;
+          });
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(resolvedUrl);
+      }
+      return undefined;
+    });
+
+  event.waitUntil(Promise.all([ackClicked, focusOrOpen]));
+});

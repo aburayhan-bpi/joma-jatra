@@ -1,13 +1,19 @@
 import {
   ActivityAction,
   ActivityEntity,
+  AutoNotificationEventKey,
   BackupTrigger,
   ChargeAllocationMode,
   ChargeAllocationSource,
+  EmailDeliveryStatus,
   EntrySource,
   MemberDeactivateAction,
+  NotificationAudience,
+  NotificationChannel,
+  NotificationStyle,
   PaymentAccountType,
   PaymentMethodType,
+  PushDeliveryStatus,
   ReturnType,
   TransactionStatus,
   TransferFeeBearerType,
@@ -977,3 +983,162 @@ export interface IExecuteRestoreResult {
 }
 
 export type IExecuteRestoreResponse = IBaseResponse<IExecuteRestoreResult>;
+
+/* ==========================================================================
+   PUSH & CUSTOM NOTIFICATION TYPES
+   ========================================================================== */
+
+export interface INotificationActionButton {
+  title: string;
+  url: string;
+}
+
+export interface INotificationPreferences {
+  allowApprovals: boolean;
+  allowTransactions: boolean;
+  allowCharges: boolean;
+  allowMilestones: boolean;
+  allowAnnouncements: boolean;
+}
+
+export interface IPushDeviceRecord {
+  id: string;
+  endpoint: string;
+  deviceLabel: string;
+  platform: "desktop" | "mobile";
+  isActive: boolean;
+  lastSuccessAt?: string | null;
+  lastError?: string | null;
+  createdAt: string;
+}
+
+export interface INotificationConfigData {
+  vapidConfigured: boolean;
+  vapidPublicKey: string;
+  smtpConfigured: boolean;
+  myDevices: IPushDeviceRecord[];
+  myPreferences: INotificationPreferences;
+}
+
+export type INotificationConfigResponse =
+  IBaseResponse<INotificationConfigData>;
+
+export interface INotificationRecipientRecord {
+  userId: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  pushStatus: PushDeliveryStatus;
+  emailStatus: EmailDeliveryStatus;
+  devicesTargeted: number;
+  pushAcceptedCount: number;
+  pushShownAt?: string | null;
+  clickedAt?: string | null;
+  emailSentAt?: string | null;
+  lastError?: string | null;
+}
+
+export interface INotificationCampaignStats {
+  totalTargets: number;
+  pushDispatched: number;
+  pushShown: number;
+  pushClicked: number;
+  pushNoDevice: number;
+  pushFailed: number;
+  emailSent: number;
+  emailFailed: number;
+}
+
+export interface INotificationCampaign {
+  id: string;
+  title: string;
+  body: string;
+  style: NotificationStyle;
+  badgeText: string;
+  iconEmoji: string;
+  imageUrl: string;
+  clickUrl: string;
+  actions: INotificationActionButton[];
+  audience: NotificationAudience;
+  targetUserIds: string[];
+  channel: NotificationChannel;
+  requireInteraction: boolean;
+  silent: boolean;
+  sentBy?: IActorRef | null;
+  sentByRole: UserRole;
+  dispatchCount: number;
+  lastSentAt?: string | null;
+  stats: INotificationCampaignStats;
+  recipients?: INotificationRecipientRecord[];
+  isDeleted: boolean;
+  deletedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface INotificationCampaignPayload {
+  title: string;
+  body: string;
+  style: NotificationStyle;
+  badgeText?: string;
+  iconEmoji?: string;
+  imageUrl?: string;
+  clickUrl?: string;
+  actions?: INotificationActionButton[];
+  audience: NotificationAudience;
+  targetUserIds?: string[];
+  channel: NotificationChannel;
+  requireInteraction?: boolean;
+  silent?: boolean;
+}
+
+export interface IUpdateNotificationCampaignPayload
+  extends Partial<INotificationCampaignPayload> {
+  id: string;
+  resendMode?: "NONE" | "ALL" | "FAILED_ONLY" | "SINGLE_USER";
+  targetUserId?: string;
+}
+
+export interface INotificationCampaignsQuery extends IListQueryParams {
+  style?: NotificationStyle | "";
+  audience?: NotificationAudience | "";
+  onlyDeleted?: boolean;
+}
+
+export type INotificationCampaignResponse =
+  IBaseResponse<INotificationCampaign>;
+export type INotificationCampaignsResponse =
+  IBaseResponse<INotificationCampaign[]>;
+
+export interface INotificationInboxItem {
+  id: string;
+  title: string;
+  body: string;
+  style: NotificationStyle;
+  badgeText: string;
+  iconEmoji: string;
+  imageUrl: string;
+  clickUrl: string;
+  actions: INotificationActionButton[];
+  sentBy?: IActorRef | null;
+  sentAt: string;
+  pushStatus: PushDeliveryStatus;
+  emailStatus: EmailDeliveryStatus;
+  pushShownAt?: string | null;
+  clickedAt?: string | null;
+}
+
+export type INotificationInboxResponse =
+  IBaseResponse<INotificationInboxItem[]>;
+
+export interface IAutoNotificationRule {
+  key: AutoNotificationEventKey;
+  label: string;
+  description: string;
+  enabled: boolean;
+  titleTemplate: string;
+  bodyTemplate: string;
+}
+
+export type IAutoNotificationRulesResponse =
+  IBaseResponse<IAutoNotificationRule[]>;

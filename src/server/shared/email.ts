@@ -59,6 +59,7 @@ export async function sendEmail(options: SendEmailOptions): Promise<boolean> {
 
   await transporter.sendMail({
     from: serverEnv.smtpFrom,
+    replyTo: serverEnv.smtpUser,
     to: options.to,
     subject: options.subject,
     html: options.html,

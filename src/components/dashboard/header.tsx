@@ -7,7 +7,7 @@ import { useGetDashboardSummaryQuery } from "@/redux/api/dashboard/dashboardApi"
 import { selectUser } from "@/redux/features/user/authSlice";
 import { useAppSelector } from "@/redux/hook";
 import { Icons } from "@/utils/icons";
-import { Clock, Download, Plus, User } from "lucide-react";
+import { Bell, Clock, Download, Plus, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -156,6 +156,16 @@ export function Header({
             <span>{pendingTotal} Pending</span>
           </Link>
         )}
+
+        {/* Notifications Center & Push Alerts */}
+        <Link
+          href="/dashboard/notifications"
+          title="Notifications & Push Alerts"
+          aria-label="Notifications"
+          className="inline-flex items-center justify-center w-8 h-8 rounded border border-border bg-card text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
+        >
+          <Bell className="w-4 h-4" />
+        </Link>
 
         {/* Quick Deposit CTA */}
         <Link

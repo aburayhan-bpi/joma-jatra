@@ -37,11 +37,20 @@ import {
   buildAdminPasswordResetEmail,
   buildBackupSnapshotEmail,
   buildChargeAllocationEmail,
+  buildCustomNotificationEmail,
   buildMemberEmailChangedEmail,
   buildPendingApprovalRequestEmail,
   buildReturnReceiptEmail,
   makeReceiptRef,
 } from "../shared/email-templates";
+import {
+  createNotificationCampaignSchema,
+  updateAutoRulesSchema,
+} from "../modules/notifications/notification.validation";
+import {
+  signNotificationAckToken,
+  verifyNotificationAckToken,
+} from "../modules/notifications/notification.service";
 import {
   formatYearMonth,
   normalizeTrxId,
@@ -1089,5 +1098,80 @@ describe("Domain Zod Validations", () => {
         targetAmount: -100,
       }).success,
     ).toBe(false);
+
+    // 10. Push & Customizable Notification validation, HMAC ack tokens & email builder
+    expect(
+      createNotificationCampaignSchema.safeParse({
+        title: "Sajek Tour Fund Update",
+        body: "We crossed 80% of our collective target!",
+        style: "CELEBRATION",
+        badgeText: "Milestone",
+        iconEmoji: "🎉",
+        clickUrl: "/dashboard",
+        actions: [
+          { title: "View Progress", url: "/dashboard" },
+          { title: "Add Deposit", url: "/dashboard/deposits?action=new" },
+        ],
+        audience: "ALL_ACTIVE",
+        channel: "BOTH",
+      }).success,
+    ).toBe(true);
+
+    // Rejects CUSTOM_USERS without targetUserIds and blocks javascript: URLs
+    expect(
+      createNotificationCampaignSchema.safeParse({
+        title: "Targeted Ping",
+        body: "Test body",
+        audience: "CUSTOM_USERS",
+        targetUserIds: [],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      createNotificationCampaignSchema.safeParse({
+        title: "Bad URL Test",
+        body: "Should reject javascript protocol",
+        clickUrl: "javascript:alert(1)",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      updateAutoRulesSchema.safeParse({
+        rules: [
+          {
+            key: "DEPOSIT_SUBMITTED",
+            label: "New Deposit Request",
+            description: "Fires on pending deposit",
+            enabled: true,
+            titleTemplate: "Deposit {amount} BDT",
+            bodyTemplate: "{name} submitted {amount} BDT for {month}",
+          },
+        ],
+      }).success,
+    ).toBe(true);
+
+    const token = signNotificationAckToken("camp123", "user456");
+    expect(verifyNotificationAckToken("camp123", "user456", token)).toBe(true);
+    expect(verifyNotificationAckToken("camp123", "otherUser", token)).toBe(
+      false,
+    );
+    expect(verifyNotificationAckToken("camp123", "user456", "tampered")).toBe(
+      false,
+    );
+
+    const customEmail = buildCustomNotificationEmail({
+      recipientName: "Tariq",
+      title: "Deposit Reminder",
+      body: "Please submit before Friday.",
+      style: "NUDGE",
+      badgeText: "Due Soon",
+      iconEmoji: "⏰",
+      actions: [{ title: "Pay Now", url: "/dashboard/deposits?action=new" }],
+      senderName: "Rayhan",
+      appBaseUrl: "https://joma-jatra.vercel.app",
+    });
+    expect(customEmail.subject).toContain("Deposit Reminder");
+    expect(customEmail.html).toContain("Due Soon");
+    expect(customEmail.html).toContain("https://joma-jatra.vercel.app/dashboard/deposits?action=new");
   });
 });

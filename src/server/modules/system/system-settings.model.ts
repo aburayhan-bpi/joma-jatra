@@ -12,6 +12,12 @@ export interface ISystemSettingsDocument extends Document {
   groupMissionTitle?: string;
   groupMissionTargetAmount?: number;
   groupMissionDeadline?: Date | null;
+  autoNotificationRules?: Array<{
+    key: string;
+    enabled: boolean;
+    titleTemplate: string;
+    bodyTemplate: string;
+  }>;
   updatedBy?: mongoose.Types.ObjectId | null;
   createdAt: Date;
   updatedAt: Date;
@@ -74,6 +80,18 @@ const systemSettingsSchema = new Schema<ISystemSettingsDocument>(
       type: Date,
       default: null,
     },
+    autoNotificationRules: {
+      type: [
+        {
+          _id: false,
+          key: { type: String, required: true },
+          enabled: { type: Boolean, default: true },
+          titleTemplate: { type: String, required: true, trim: true },
+          bodyTemplate: { type: String, required: true, trim: true },
+        },
+      ],
+      default: [],
+    },
     updatedBy: {
       type: Schema.Types.ObjectId,
       ref: "User",
@@ -85,6 +103,15 @@ const systemSettingsSchema = new Schema<ISystemSettingsDocument>(
     versionKey: false,
   },
 );
+
+// Refresh cached Mongoose model during Next.js dev hot-reload if schema gained new fields
+if (
+  mongoose.models.SystemSettings &&
+  (!mongoose.models.SystemSettings.schema.path("groupMissionTitle") ||
+    !mongoose.models.SystemSettings.schema.path("autoNotificationRules"))
+) {
+  mongoose.deleteModel("SystemSettings");
+}
 
 export const SystemSettingsModel: Model<ISystemSettingsDocument> =
   mongoose.models.SystemSettings ||

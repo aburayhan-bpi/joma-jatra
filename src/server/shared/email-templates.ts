@@ -1540,3 +1540,111 @@ export function buildMemberEmailChangedEmail(params: {
     html,
   };
 }
+
+/* ==========================================================================
+   11. CUSTOM BROADCAST NOTIFICATION EMAIL (Admin / Cashier Studio)
+   ========================================================================== */
+
+export function buildCustomNotificationEmail(params: {
+  recipientName: string;
+  title: string;
+  body: string;
+  style: "ANNOUNCEMENT" | "CELEBRATION" | "NUDGE" | "URGENT";
+  badgeText?: string;
+  iconEmoji?: string;
+  imageUrl?: string;
+  clickUrl?: string;
+  actions?: Array<{ title: string; url: string }>;
+  senderName: string;
+  appBaseUrl?: string;
+}): EmailTemplatePayload {
+  const resolvedBaseUrl = getAppBaseUrl(params.appBaseUrl);
+  const toAbsUrl = (raw?: string) => {
+    const val = raw?.trim() || "/dashboard";
+    return val.startsWith("http") ? val : `${resolvedBaseUrl}${val.startsWith("/") ? "" : "/"}${val}`;
+  };
+
+  const accentMap = {
+    ANNOUNCEMENT: { border: "#046c4e", pillBg: "#e9f4ef", pillText: "#046c4e", defaultBadge: "Announcement" },
+    CELEBRATION: { border: "#059669", pillBg: "#ecfdf5", pillText: "#065f46", defaultBadge: "Celebration" },
+    NUDGE: { border: "#d97706", pillBg: "#fffbeb", pillText: "#92400e", defaultBadge: "Friendly Reminder" },
+    URGENT: { border: "#dc2626", pillBg: "#fef2f2", pillText: "#991b1b", defaultBadge: "Urgent Notice" },
+  }[params.style];
+
+  const badgeLabel = params.badgeText?.trim() || accentMap.defaultBadge;
+  const primaryUrl = toAbsUrl(params.clickUrl);
+  const bodyHtml = escapeHtml(params.body).replace(/\r?\n/g, "<br />");
+
+  const imageBlock = params.imageUrl?.trim()
+    ? `<tr><td style="padding:0 26px 18px 26px;"><img src="${escapeHtml(params.imageUrl.trim())}" alt="Notification banner" style="display:block;width:100%;height:auto;max-height:360px;object-fit:contain;background:#f8fafc;border-radius:4px;border:1px solid #e2e8f0;" /></td></tr>`
+    : "";
+
+  const ctaButtons = (params.actions || [])
+    .filter((a) => a.title?.trim())
+    .slice(0, 2)
+    .map(
+      (a, idx) =>
+        `<a href="${escapeHtml(toAbsUrl(a.url))}" style="display:inline-block;margin:0 8px 8px 0;padding:10px 18px;background:${idx === 0 ? accentMap.border : "#f8fafc"};color:${idx === 0 ? "#ffffff" : "#072a1f"};border:1px solid ${idx === 0 ? accentMap.border : "#cbd5e1"};font-size:13px;font-weight:600;text-decoration:none;border-radius:4px;">${escapeHtml(a.title.trim())}</a>`,
+    )
+    .join("");
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>${escapeHtml(params.title)} — JomaJatra</title>
+  ${FONT_LINK}
+</head>
+<body style="margin:0;padding:0;background:#f2f6f3;font-family:${FONT_STACK};color:#072a1f;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f6f3;padding:32px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #d7e5dd;border-top:4px solid ${accentMap.border};border-radius:5px;overflow:hidden;">
+          <tr>
+            <td style="padding:18px 26px;border-bottom:1px solid #e6efe9;background:#ffffff;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td>${renderLogoImg(34, resolvedBaseUrl)}</td>
+                  <td align="right" valign="middle">
+                    <span style="display:inline-block;padding:4px 10px;background:${accentMap.pillBg};color:${accentMap.pillText};border-radius:99px;font-size:11px;font-weight:700;letter-spacing:0.4px;">
+                      ${escapeHtml(badgeLabel)}
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 26px 14px 26px;">
+              <p style="margin:0 0 8px 0;font-size:12px;color:#557066;">Hi ${escapeHtml(params.recipientName)},</p>
+              <h1 style="margin:0 0 12px 0;font-size:20px;font-weight:700;color:#072a1f;line-height:1.3;">
+                ${params.iconEmoji ? `${escapeHtml(params.iconEmoji)} ` : ""}${escapeHtml(params.title)}
+              </h1>
+              <p style="margin:0;font-size:14px;line-height:1.65;color:#335247;">
+                ${bodyHtml}
+              </p>
+            </td>
+          </tr>
+          ${imageBlock}
+          <tr>
+            <td style="padding:4px 26px 24px 26px;">
+              ${ctaButtons || `<a href="${escapeHtml(primaryUrl)}" style="display:inline-block;padding:10px 20px;background:${accentMap.border};color:#ffffff;font-size:13px;font-weight:600;text-decoration:none;border-radius:4px;">Open JomaJatra &rarr;</a>`}
+              <p style="margin:14px 0 0 0;font-size:11px;color:#64748b;">
+                Sent by ${escapeHtml(params.senderName)} to active JomaJatra group members.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return {
+    subject: `${params.title} — JomaJatra (${badgeLabel})`,
+    text: `Hi ${params.recipientName},\n\n${params.title}\n\n${params.body}\n\nOpen JomaJatra: ${primaryUrl}\n\nSent by ${params.senderName} to active JomaJatra group members.`,
+    html,
+  };
+}

@@ -34,6 +34,7 @@ import {
 } from "../../shared/pagination";
 import { logActivity } from "../activity-logs/activity-log.service";
 import { UserModel } from "../members/user.model";
+import { dispatchAutoEventPush } from "../notifications/notification.service";
 import { PaymentAccountModel } from "../payment-accounts/payment-account.model";
 import { DepositReturnModel } from "./deposit-return.model";
 
@@ -399,6 +400,28 @@ export async function createReturn(
       trxId: record.trxId,
       noteOrReason: record.reason,
       appBaseUrl: requestOrigin,
+    });
+
+    const managers = await UserModel.find({
+      status: "ACTIVE",
+      isDeleted: false,
+      role: { $in: ["ADMIN", "CASHIER"] },
+      _id: { $ne: toObjectId(actor.id, "actorId") },
+    })
+      .select("_id")
+      .lean();
+    void dispatchAutoEventPush({
+      eventKey: "RETURN_REQUESTED",
+      recipientUserIds: managers.map((m) => m._id.toString()),
+      vars: { name: targetMember.name, amount: record.amount },
+      clickUrl: "/dashboard/returns?status=PENDING",
+    });
+  } else if (status === "APPROVED" && targetMember._id.toString() !== actor.id) {
+    void dispatchAutoEventPush({
+      eventKey: "RETURN_REVIEWED",
+      recipientUserIds: [targetMember._id.toString()],
+      vars: { amount: record.amount, status: "approved" },
+      clickUrl: "/dashboard/returns",
     });
   }
 
@@ -775,6 +798,16 @@ export async function reviewReturn(
       }),
     });
   }
+
+  void dispatchAutoEventPush({
+    eventKey: "RETURN_REVIEWED",
+    recipientUserIds: [updatedRecord.memberId.toString()],
+    vars: {
+      amount: updatedRecord.amount,
+      status: input.status.toLowerCase(),
+    },
+    clickUrl: "/dashboard/returns",
+  });
 
   return getReturnById(updatedRecord._id.toString());
 }

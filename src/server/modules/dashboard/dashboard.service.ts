@@ -16,6 +16,7 @@ import { MonthlyTargetModel } from "../monthly-targets/monthly-target.model";
 import { getMonthlyTargetByMonth } from "../monthly-targets/monthly-target.service";
 import { PaymentAccountModel } from "../payment-accounts/payment-account.model";
 import { DepositReturnModel } from "../returns/deposit-return.model";
+import { dispatchAutoEventPush } from "../notifications/notification.service";
 import { SystemSettingsModel } from "../system/system-settings.model";
 
 function buildGroupMissionSummary(
@@ -464,5 +465,24 @@ export async function updateGroupMission(
 
   const accountBalancesMap = await getAllAccountBalances();
   const fundSummary = await getGroupFundSummary(accountBalancesMap);
+
+  if (!isClearing) {
+    const activeMembers = await UserModel.find({
+      status: "ACTIVE",
+      isDeleted: false,
+    })
+      .select("_id")
+      .lean();
+    void dispatchAutoEventPush({
+      eventKey: "GROUP_MISSION",
+      recipientUserIds: activeMembers.map((m) => m._id.toString()),
+      vars: {
+        title: settings.groupMissionTitle,
+        amount: settings.groupMissionTargetAmount,
+      },
+      clickUrl: "/dashboard",
+    });
+  }
+
   return buildGroupMissionSummary(settings, fundSummary.activeNetFund);
 }

@@ -15,6 +15,7 @@ import { buildChargeAllocationEmail } from "../../shared/email-templates";
 import { roundMoney, toObjectId } from "../../shared/normalize";
 import { DepositReturnModel } from "../returns/deposit-return.model";
 import { UserModel } from "../members/user.model";
+import { dispatchAutoEventPush } from "../notifications/notification.service";
 import { ChargeAllocationModel } from "./charge-allocation.model";
 
 export interface PreparedAllocation {
@@ -194,6 +195,16 @@ export async function persistChargeAllocationsAndNotify(params: {
         });
       }),
   );
+
+  void dispatchAutoEventPush({
+    eventKey: "ACCOUNT_CHARGE",
+    recipientUserIds: params.allocations.map((a) => a.memberId.toString()),
+    vars: {
+      amount: roundMoney(params.totalChargeAmount),
+      title: params.title,
+    },
+    clickUrl: "/dashboard/accounts",
+  });
 }
 
 /**

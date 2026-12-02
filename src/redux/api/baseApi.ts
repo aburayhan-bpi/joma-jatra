@@ -128,6 +128,7 @@ export const baseApi = createApi({
     "ActivityLogs",
     "Dashboard",
     "System",
+    "Notifications",
   ],
   keepUnusedDataFor: 120,
   refetchOnMountOrArgChange: 60,
