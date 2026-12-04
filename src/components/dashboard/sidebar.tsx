@@ -70,7 +70,7 @@ export function Sidebar({ isOpen, isCollapsed, onClose }: SidebarProps) {
       )}
 
       <aside
-        className={`fixed left-0 top-0 h-screen bg-sidebar border-r border-sidebar-border transition-all duration-200 z-40 lg:relative lg:z-0 ${
+        className={`fixed left-0 top-0 h-screen h-dvh bg-sidebar border-r border-sidebar-border transition-all duration-200 z-40 lg:relative lg:z-0 ${
           isOpen ? "w-60" : "-translate-x-full lg:translate-x-0"
         } ${isCollapsed ? "lg:w-[72px]" : "lg:w-60"}`}
       >

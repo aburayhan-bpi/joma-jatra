@@ -82,14 +82,14 @@ export default function DashboardLayout({
     pathname !== "/dashboard/profile";
 
   return (
-    <div className="flex h-screen bg-dashboard-bg">
+    <div className="flex min-h-screen min-h-dvh lg:h-screen lg:h-dvh lg:overflow-hidden bg-dashboard-bg">
       <Sidebar
         isOpen={sidebarOpen}
         isCollapsed={sidebarCollapsed}
         onClose={() => setSidebarOpen(false)}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-clip lg:overflow-hidden">
         <Header
           onMenuClick={() => setSidebarOpen(!sidebarOpen)}
           sidebarOpen={sidebarOpen}
@@ -97,7 +97,7 @@ export default function DashboardLayout({
           onCollapseToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
         />
 
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 lg:overflow-y-auto">
           <div className="w-full p-4 sm:p-5 lg:p-6">
             {isTransientError && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-xs text-foreground">

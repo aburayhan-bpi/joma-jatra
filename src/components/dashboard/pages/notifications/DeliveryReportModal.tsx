@@ -208,7 +208,7 @@ function DeliveryReportModalInner({
       ) : (
         <div className="space-y-4">
           {/* Summary KPI Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-2.5">
             <div className="p-2.5 rounded border border-border bg-background">
               <div className="text-[11px] text-muted-foreground">Targets</div>
               <div className="text-lg font-semibold tabular-nums text-foreground">
@@ -239,7 +239,7 @@ function DeliveryReportModalInner({
                 {campaign.stats.emailSent}
               </div>
             </div>
-            <div className="col-span-2 sm:col-span-1 p-2.5 rounded border border-border bg-background">
+            <div className="col-span-2 sm:col-span-2 lg:col-span-1 p-2.5 rounded border border-border bg-background">
               <div className="text-[11px] text-muted-foreground flex items-center gap-1">
                 <XCircle className="w-3 h-3 text-rose-600" /> No Device / Fail
               </div>
@@ -250,8 +250,8 @@ function DeliveryReportModalInner({
           </div>
 
           {/* Action Toolbar */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-border">
-            <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 pb-3 border-b border-border">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap items-stretch lg:items-center gap-2">
               <button
                 type="button"
                 disabled={pendingKeys.length > 0 || campaign.isDeleted}
@@ -336,10 +336,10 @@ function DeliveryReportModalInner({
             </div>
           </div>
 
-          {/* Mobile Cards View (< md) */}
-          <div className="md:hidden max-h-[46vh] overflow-y-auto space-y-2.5 pr-0.5">
+          {/* Mobile & Tablet Cards View (< lg) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:hidden max-h-[46vh] overflow-y-auto gap-2.5 pr-0.5">
             {filteredRecipients.length === 0 ? (
-              <div className="py-8 text-center text-xs text-muted-foreground border border-border rounded">
+              <div className="col-span-full py-8 text-center text-xs text-muted-foreground border border-border rounded">
                 No recipients match your filter.
               </div>
             ) : (
@@ -435,8 +435,8 @@ function DeliveryReportModalInner({
             )}
           </div>
 
-          {/* Desktop & Tablet Table View (>= md) */}
-          <div className="hidden md:block max-h-[42vh] overflow-y-auto rounded border border-border">
+          {/* Desktop Table View (>= lg) */}
+          <div className="hidden lg:block max-h-[42vh] overflow-y-auto rounded border border-border">
             <table className="w-full text-left border-collapse text-xs">
               <thead className="bg-muted/60 sticky top-0 z-10 border-b border-border text-muted-foreground">
                 <tr>

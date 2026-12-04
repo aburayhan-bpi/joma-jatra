@@ -162,7 +162,7 @@ export default function NotificationLivePreview({
         </div>
       </div>
 
-      <div className="p-4 space-y-4">
+      <div className="p-3.5 sm:p-4 space-y-4">
         {/* Quiet Technical Indicators */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
           <div className="flex flex-wrap items-center gap-3">
@@ -220,7 +220,7 @@ export default function NotificationLivePreview({
             </div>
 
             <div
-              className={`rounded-md border p-3 sm:p-4 ${
+              className={`rounded-md border p-2.5 sm:p-4 ${
                 darkOS
                   ? "bg-[#111417] border-[#262b30]"
                   : "bg-[#f4f6f5] border-border"
@@ -283,7 +283,7 @@ export default function NotificationLivePreview({
                 )}
 
                 {validActions.length > 0 && (
-                  <div className="grid grid-cols-2 gap-2 pt-0.5">
+                  <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 pt-0.5">
                     {validActions.map((act, idx) => (
                       <div
                         key={idx}

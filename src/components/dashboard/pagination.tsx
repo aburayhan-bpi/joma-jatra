@@ -78,7 +78,7 @@ export function Pagination({
         </div>
       )}
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
         <button
           type="button"
           onClick={() => handlePageChange(currentPage - 1)}
@@ -89,7 +89,7 @@ export function Pagination({
           <Icons.ChevronLeft className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center justify-center gap-1">
           {getPageNumbers().map((page, index) => (
             <button
               type="button"

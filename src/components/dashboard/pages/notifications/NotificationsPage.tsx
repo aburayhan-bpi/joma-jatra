@@ -440,33 +440,33 @@ export default function NotificationsPage() {
         }
       />
 
-      {/* Clean Editorial Underline Tabs (horizontally scrollable on small mobile) */}
-      <div className="flex items-center gap-1 border-b border-border overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* Responsive Tabs: 2x2 crisp grid on phones so no tab hides off-screen, underline bar on >= sm */}
+      <div className="grid grid-cols-2 gap-1.5 pb-3 border-b border-border sm:pb-0 sm:flex sm:items-center sm:gap-1">
         {isManager && (
           <>
             <button
               type="button"
               onClick={() => switchTab("studio")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 text-xs font-medium rounded sm:rounded-none border sm:border-0 sm:border-b-2 sm:-mb-px transition-colors cursor-pointer ${
                 activeTab === "studio"
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+                  ? "border-primary bg-primary/5 sm:bg-transparent text-foreground"
+                  : "border-border sm:border-transparent bg-card sm:bg-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
-              <Megaphone className="w-3.5 h-3.5" />
-              Compose Studio
+              <Megaphone className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Compose Studio</span>
             </button>
             <button
               type="button"
               onClick={() => switchTab("history")}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 text-xs font-medium rounded sm:rounded-none border sm:border-0 sm:border-b-2 sm:-mb-px transition-colors cursor-pointer ${
                 activeTab === "history"
-                  ? "border-primary text-foreground"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+                  ? "border-primary bg-primary/5 sm:bg-transparent text-foreground"
+                  : "border-border sm:border-transparent bg-card sm:bg-transparent text-muted-foreground hover:text-foreground"
               }`}
             >
-              <BarChart3 className="w-3.5 h-3.5" />
-              Delivery History
+              <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Delivery History</span>
             </button>
           </>
         )}
@@ -474,39 +474,39 @@ export default function NotificationsPage() {
         <button
           type="button"
           onClick={() => switchTab("inbox")}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+          className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 text-xs font-medium rounded sm:rounded-none border sm:border-0 sm:border-b-2 sm:-mb-px transition-colors cursor-pointer ${
             activeTab === "inbox"
-              ? "border-primary text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
+              ? "border-primary bg-primary/5 sm:bg-transparent text-foreground"
+              : "border-border sm:border-transparent bg-card sm:bg-transparent text-muted-foreground hover:text-foreground"
           }`}
         >
-          <Inbox className="w-3.5 h-3.5" />
-          My Devices &amp; Inbox
+          <Inbox className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate">My Devices &amp; Inbox</span>
         </button>
 
         {isAdmin && (
           <button
             type="button"
             onClick={() => switchTab("rules")}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium border-b-2 -mb-px transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-2.5 sm:px-3.5 py-2 sm:py-2.5 text-xs font-medium rounded sm:rounded-none border sm:border-0 sm:border-b-2 sm:-mb-px transition-colors cursor-pointer ${
               activeTab === "rules"
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground"
+                ? "border-primary bg-primary/5 sm:bg-transparent text-foreground"
+                : "border-border sm:border-transparent bg-card sm:bg-transparent text-muted-foreground hover:text-foreground"
             }`}
           >
-            <Settings2 className="w-3.5 h-3.5" />
-            Auto-Event Rules
+            <Settings2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Auto-Event Rules</span>
           </button>
         )}
       </div>
 
       {/* TAB 1: STUDIO COMPOSER + DUAL LIVE PREVIEW */}
       {isManager && activeTab === "studio" && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-5 items-start">
           {/* Left Composer Form (6 cols on xl, full width on mobile & tablet) */}
-          <div className="min-w-0 xl:col-span-6 rounded-md border border-border bg-card p-4 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
+          <div className="min-w-0 xl:col-span-6 rounded-md border border-border bg-card p-3.5 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
             {editingId && (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded border border-amber-300 bg-amber-50 text-xs text-amber-900">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2 rounded border border-amber-300 bg-amber-50 text-xs text-amber-900">
                 <span>
                   <strong>Editing sent notification</strong> — adjust fields and
                   save or resend.
@@ -514,7 +514,7 @@ export default function NotificationsPage() {
                 <button
                   type="button"
                   onClick={resetComposer}
-                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white border border-amber-300 font-medium hover:bg-amber-100 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded bg-white border border-amber-300 font-medium hover:bg-amber-100 cursor-pointer shrink-0 w-full sm:w-auto"
                 >
                   <X className="w-3 h-3" /> Cancel
                 </button>
@@ -526,16 +526,16 @@ export default function NotificationsPage() {
               <div className="text-[11px] font-medium text-muted-foreground">
                 Quick Templates
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-1 min-[420px]:grid-cols-3 sm:flex sm:flex-wrap gap-1.5">
                 {PRESETS.map((p) => (
                   <button
                     key={p.label}
                     type="button"
                     onClick={() => applyPreset(p)}
-                    className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded border border-border bg-background text-xs font-medium text-foreground hover:bg-muted transition-colors cursor-pointer"
+                    className="inline-flex items-center justify-start sm:justify-center gap-1.5 h-8 px-2.5 rounded border border-border bg-background text-xs font-medium text-foreground hover:bg-muted transition-colors cursor-pointer min-w-0"
                   >
                     {p.icon}
-                    {p.label}
+                    <span className="truncate">{p.label}</span>
                   </button>
                 ))}
               </div>
@@ -546,7 +546,7 @@ export default function NotificationsPage() {
               <label className="block text-xs font-medium text-foreground">
                 Notification Style
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-1 min-[390px]:grid-cols-2 sm:grid-cols-4 gap-2">
                 {STYLE_OPTIONS.map((opt) => (
                   <button
                     key={opt.value}
@@ -769,8 +769,8 @@ export default function NotificationsPage() {
 
             {/* Custom Member Multi-Select */}
             {audience === "CUSTOM_USERS" && (
-              <div className="rounded border border-border bg-background p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2">
+              <div className="rounded border border-border bg-background p-3 space-y-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="text-xs font-medium text-foreground">
                     Select Members ({targetUserIds.length} selected)
                   </span>
@@ -778,8 +778,8 @@ export default function NotificationsPage() {
                     type="text"
                     value={memberPickerSearch}
                     onChange={(e) => setMemberPickerSearch(e.target.value)}
-                    placeholder="Filter name..."
-                    className="h-7 w-40 bg-card text-[11px]"
+                    placeholder="Filter member name..."
+                    className="h-8 sm:h-7 w-full sm:w-44 bg-card text-xs sm:text-[11px]"
                   />
                 </div>
                 <div className="max-h-36 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -934,7 +934,7 @@ export default function NotificationsPage() {
 
       {/* TAB 2: SENT HISTORY & DELIVERY REPORTS */}
       {isManager && activeTab === "history" && (
-        <div className="min-w-0 rounded-md border border-border bg-card p-4 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
+        <div className="min-w-0 rounded-md border border-border bg-card p-3.5 sm:p-5 space-y-4 shadow-[0_1px_2px_rgba(7,42,31,0.04)]">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <SearchBar
               placeholder="Search title, message, or tag..."
@@ -979,7 +979,7 @@ export default function NotificationsPage() {
                     setShowTrash((v) => !v);
                     setParams({ page: 1 });
                   }}
-                  className={`inline-flex items-center gap-1.5 h-9 px-3 rounded border text-xs font-medium cursor-pointer ${
+                  className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded border text-xs font-medium cursor-pointer w-full sm:w-auto ${
                     showTrash
                       ? "border-rose-300 bg-rose-50 text-rose-700"
                       : "border-border bg-card text-muted-foreground hover:text-foreground"
@@ -1013,12 +1013,12 @@ export default function NotificationsPage() {
               {campaigns.map((camp) => (
                 <div
                   key={camp.id}
-                  className="rounded border border-border bg-background p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  className="rounded border border-border bg-background p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 sm:gap-4 min-w-0"
                 >
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <CampaignStyleIcon style={camp.style} />
-                      <span className="text-sm font-semibold text-foreground">
+                      <span className="text-sm font-semibold text-foreground break-words">
                         {camp.title}
                       </span>
                       {camp.badgeText && (
@@ -1030,10 +1030,10 @@ export default function NotificationsPage() {
                         {camp.channel} &middot; {camp.audience}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-foreground line-clamp-2">
+                    <p className="text-xs text-muted-foreground line-clamp-2 break-words">
                       {camp.body}
                     </p>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground pt-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground pt-1">
                       <span>
                         Sent by <strong>{camp.sentBy?.name || "System"}</strong>{" "}
                         ({camp.sentByRole}) &middot; Runs: {camp.dispatchCount}
@@ -1051,11 +1051,11 @@ export default function NotificationsPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0 w-full lg:w-auto">
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full lg:w-auto">
                     <button
                       type="button"
                       onClick={() => setReportCampaignId(camp.id)}
-                      className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded border border-primary bg-primary/10 text-primary text-xs font-medium hover:bg-primary/15 transition-colors cursor-pointer flex-1 sm:flex-initial"
+                      className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded border border-primary bg-primary/10 text-primary text-xs font-medium hover:bg-primary/15 transition-colors cursor-pointer"
                     >
                       <BarChart3 className="w-3.5 h-3.5" />
                       Delivery Report
@@ -1066,7 +1066,7 @@ export default function NotificationsPage() {
                         <button
                           type="button"
                           onClick={() => loadCampaignIntoComposer(camp)}
-                          className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded border border-border bg-card text-xs font-medium hover:bg-muted transition-colors cursor-pointer flex-1 sm:flex-initial"
+                          className="inline-flex items-center justify-center gap-1 h-8 px-2.5 rounded border border-border bg-card text-xs font-medium hover:bg-muted transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                           Edit / Resend
@@ -1075,9 +1075,10 @@ export default function NotificationsPage() {
                           type="button"
                           onClick={() => handleSoftDelete(camp.id)}
                           title="Move to trash"
-                          className="h-8 w-8 inline-flex items-center justify-center rounded border border-border bg-card text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          className="h-8 px-2.5 sm:w-8 sm:px-0 inline-flex items-center justify-center gap-1 rounded border border-border bg-card text-xs text-muted-foreground hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
+                          <span className="sm:hidden">Trash</span>
                         </button>
                       </>
                     ) : (
@@ -1085,7 +1086,7 @@ export default function NotificationsPage() {
                         <button
                           type="button"
                           onClick={() => handleRestore(camp.id)}
-                          className="inline-flex items-center gap-1 h-8 px-3 rounded border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-medium hover:bg-emerald-100 cursor-pointer"
+                          className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1 h-8 px-3 rounded border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-medium hover:bg-emerald-100 cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           Restore
