@@ -29,6 +29,17 @@ export default function DashboardLayout({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const { siteConfig } = useSiteConfig();
 
+  // Clear mobile drawer open flag if viewport expands into desktop layout
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const handleResize = () => {
+      if (mq.matches) setSidebarOpen(false);
+    };
+    mq.addEventListener("change", handleResize);
+    return () => mq.removeEventListener("change", handleResize);
+  }, []);
+
   // Sync live user profile & role from backend on mount
   const {
     data: meRes,

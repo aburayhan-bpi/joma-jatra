@@ -15,6 +15,10 @@ interface ProofUploadFieldProps {
   attachedText?: string;
   uploadPromptText?: string;
   successMessage?: string;
+  allowReplace?: boolean;
+  allowRemove?: boolean;
+  onRemoveRequest?: () => void;
+  imageFit?: "cover" | "contain";
 }
 
 function isRenderableProofUrl(raw: string): boolean {
@@ -45,6 +49,10 @@ export default function ProofUploadField({
   attachedText = "Proof attached",
   uploadPromptText = "Click to upload screenshot (JPG, PNG, WEBP — max 5MB)",
   successMessage = "Proof image uploaded",
+  allowReplace = false,
+  allowRemove = true,
+  onRemoveRequest,
+  imageFit = "cover",
 }: ProofUploadFieldProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadProof, { isLoading }] = useUploadProofMutation();
@@ -78,15 +86,21 @@ export default function ProofUploadField({
 
       {value ? (
         <div className="flex items-center gap-3 p-2.5 rounded-md border border-border bg-background">
-          <div className="relative w-14 h-14 rounded overflow-hidden border border-border shrink-0 bg-card flex items-center justify-center">
+          <div
+            className={`relative w-14 h-14 rounded overflow-hidden border border-border shrink-0 bg-card flex items-center justify-center ${
+              imageFit === "contain" ? "p-1" : ""
+            }`}
+          >
             {isRenderableProofUrl(value) ? (
               <Image
                 src={value.trim()}
-                alt="Uploaded proof"
+                alt={attachedText}
                 fill
                 unoptimized
                 sizes="56px"
-                className="object-cover"
+                className={
+                  imageFit === "contain" ? "object-contain p-1" : "object-cover"
+                }
               />
             ) : (
               <ImagePlus className="w-4 h-4 text-muted-foreground" />
@@ -103,14 +117,36 @@ export default function ProofUploadField({
               {value}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onChange("")}
-            className="p-1.5 rounded text-muted-foreground hover:text-error hover:bg-error-5 transition-colors cursor-pointer"
-            aria-label="Remove proof image"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-1 shrink-0">
+            {allowReplace && (
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1 h-7 px-2.5 rounded border border-border bg-card hover:bg-muted text-[11px] font-medium text-foreground transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {isLoading ? (
+                  <Loader2 className="w-3 h-3 animate-spin text-primary" />
+                ) : (
+                  <ImagePlus className="w-3 h-3 text-primary" />
+                )}
+                <span>{isLoading ? "Uploading..." : "Change"}</span>
+              </button>
+            )}
+            {allowRemove && (
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() =>
+                  onRemoveRequest ? onRemoveRequest() : onChange("")
+                }
+                className="p-1.5 rounded text-muted-foreground hover:text-error hover:bg-error-5 transition-colors cursor-pointer disabled:opacity-50"
+                aria-label="Remove image"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <button

@@ -28,7 +28,9 @@ import {
 } from "../../shared/pagination";
 import { logActivity } from "../activity-logs/activity-log.service";
 import { DepositModel } from "../deposits/deposit.model";
+import { DEFAULT_SITE_CONFIG } from "@/lib/site-config";
 import { UserModel } from "../members/user.model";
+import { getPublicSiteConfig } from "../system/site-config.service";
 import { SystemSettingsModel } from "../system/system-settings.model";
 import {
   INotificationCampaignDocument,
@@ -500,6 +502,27 @@ async function sendWebPushToSubscriptions(
   return { acceptedCount, errorMessage: lastError };
 }
 
+async function getPushBrandContext(): Promise<{
+  brandName: string;
+  iconUrl: string;
+}> {
+  try {
+    const cfg = await getPublicSiteConfig();
+    const brandName =
+      cfg.shortName?.trim() || cfg.siteName?.trim() || DEFAULT_SITE_CONFIG.siteName;
+    const iconUrl =
+      cfg.iconLogoUrl && cfg.iconLogoUrl !== DEFAULT_SITE_CONFIG.iconLogoUrl
+        ? cfg.iconLogoUrl
+        : "/icons/icon-192x192.png";
+    return { brandName, iconUrl };
+  } catch {
+    return {
+      brandName: DEFAULT_SITE_CONFIG.siteName,
+      iconUrl: "/icons/icon-192x192.png",
+    };
+  }
+}
+
 export async function sendTestPushToSelf(actor: AuthUser) {
   await connectDB();
   const vapid = getVapidConfig();
@@ -520,11 +543,12 @@ export async function sendTestPushToSelf(actor: AuthUser) {
     );
   }
 
+  const pushBrand = await getPushBrandContext();
   const payload = JSON.stringify({
-    title: "🔔 JomaJatra Test Push Works!",
+    title: `🔔 ${pushBrand.brandName} Test Push Works!`,
     body: `Hi ${actor.name}, real-time notifications are active on this device even when the tab is closed.`,
-    icon: "/icons/icon-192x192.png",
-    badge: "/icons/icon-192x192.png",
+    icon: pushBrand.iconUrl,
+    badge: pushBrand.iconUrl,
     tag: "jomajatra-test-push",
     url: "/dashboard/notifications",
     vibrate: [140, 60, 140],
@@ -682,6 +706,8 @@ async function dispatchCampaignRecipients(params: {
     }
   }
 
+  const pushBrand = shouldPush ? await getPushBrandContext() : null;
+
   await Promise.allSettled(
     targetUsers.map(async (targetUser) => {
       const uid = targetUser._id.toString();
@@ -730,8 +756,8 @@ async function dispatchCampaignRecipients(params: {
               title: `${campaign.iconEmoji ? `${campaign.iconEmoji} ` : ""}${campaign.title}`,
               body: campaign.body,
               badgeText: campaign.badgeText,
-              icon: "/icons/icon-192x192.png",
-              badge: "/icons/icon-192x192.png",
+              icon: pushBrand?.iconUrl || "/icons/icon-192x192.png",
+              badge: pushBrand?.iconUrl || "/icons/icon-192x192.png",
               image: campaign.imageUrl || undefined,
               tag: `jj-campaign-${campaignId}`,
               url: campaign.clickUrl || "/dashboard",
@@ -1434,11 +1460,19 @@ export async function dispatchAutoEventPush(params: {
         return;
       }
 
+      const pushBrand = await getPushBrandContext();
+      let renderedTitle = interpolateTemplate(rule.titleTemplate, params.vars);
+      let renderedBody = interpolateTemplate(rule.bodyTemplate, params.vars);
+      if (pushBrand.brandName !== DEFAULT_SITE_CONFIG.siteName) {
+        renderedTitle = renderedTitle.replace(/\bJomaJatra\b/g, pushBrand.brandName);
+        renderedBody = renderedBody.replace(/\bJomaJatra\b/g, pushBrand.brandName);
+      }
+
       const payload = buildSafePushPayloadJson({
-        title: interpolateTemplate(rule.titleTemplate, params.vars),
-        body: interpolateTemplate(rule.bodyTemplate, params.vars),
-        icon: "/icons/icon-192x192.png",
-        badge: "/icons/icon-192x192.png",
+        title: renderedTitle,
+        body: renderedBody,
+        icon: pushBrand.iconUrl,
+        badge: pushBrand.iconUrl,
         tag: `jj-event-${params.eventKey.toLowerCase()}`,
         url: params.clickUrl || "/dashboard",
         vibrate:

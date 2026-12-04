@@ -70,9 +70,10 @@ export function Sidebar({ isOpen, isCollapsed, onClose }: SidebarProps) {
       }
     : {};
 
-  // Filter sidebar links by the authenticated user's role, then organize by group
+  // Filter sidebar links by the authenticated user's role (strict MEMBER fallback while loading/transient error)
+  const effectiveRole = user?.role || "MEMBER";
   const visibleItems = SIDEBAR_ITEMS.filter((item) =>
-    user?.role ? item.roles.includes(user.role) : true,
+    item.roles.includes(effectiveRole),
   );
   const groupedSections = SIDEBAR_GROUPS.map((group) => ({
     ...group,
@@ -96,8 +97,8 @@ export function Sidebar({ isOpen, isCollapsed, onClose }: SidebarProps) {
       )}
 
       <aside
-        className={`fixed left-0 top-0 h-screen h-dvh bg-sidebar border-r border-sidebar-border transition-all duration-200 z-40 lg:sticky lg:top-0 lg:z-0 lg:shrink-0 ${
-          isOpen ? "w-56" : "-translate-x-full lg:translate-x-0"
+        className={`fixed left-0 top-0 h-screen h-dvh w-56 bg-sidebar border-r border-sidebar-border transition-all duration-200 z-40 lg:sticky lg:top-0 lg:z-0 lg:shrink-0 ${
+          isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         } ${effectiveCollapsed ? "lg:w-[68px]" : "lg:w-56"}`}
       >
         <div className="flex flex-col h-full">
@@ -105,6 +106,7 @@ export function Sidebar({ isOpen, isCollapsed, onClose }: SidebarProps) {
           <div className="h-16 flex items-center justify-between px-3.5 border-b border-sidebar-border shrink-0">
             <Link
               href="/dashboard"
+              onClick={onClose}
               className={`flex items-center cursor-pointer ${
                 effectiveCollapsed ? "lg:justify-center lg:w-full" : ""
               }`}

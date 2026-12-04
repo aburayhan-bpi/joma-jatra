@@ -16,6 +16,8 @@ const ALLOWED_FOLDERS = new Set([
   "joma-jatra/returns",
   "joma-jatra/transfers",
   "joma-jatra/charges",
+  "joma-jatra/branding",
+  "joma-jatra/notifications",
 ]);
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 

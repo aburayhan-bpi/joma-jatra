@@ -125,7 +125,7 @@ const notificationCampaignSchema = new Schema<INotificationCampaignDocument>(
     dispatchCount: { type: Number, default: 1 },
     lastSentAt: { type: Date, default: Date.now, index: true },
     recipients: { type: [recipientSchema], default: [] },
-    isDeleted: { type: Boolean, default: false, index: true },
+    isDeleted: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
     deletedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
   },

@@ -175,6 +175,10 @@ function DepositForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isFrozenForNew) {
+      toast.error(siteConfig.auditFreezeReason);
+      return;
+    }
     const numericAmount = Number(amount);
 
     if (!numericAmount || numericAmount < 1) {

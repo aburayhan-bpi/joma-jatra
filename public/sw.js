@@ -56,7 +56,7 @@ self.addEventListener("fetch", (event) => {
       fetch(request).catch(
         () =>
           new Response(
-            `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Offline — JomaJatra</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f6faf7;color:#072a1f;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center}.card{max-width:360px;background:#fff;border:1px solid #d7e5dd;border-radius:8px;padding:28px 24px}h1{font-size:18px;margin:0 0 8px}p{font-size:13px;color:#4f6b61;margin:0 0 18px;line-height:1.5}button{background:#046c4e;color:#fff;border:0;border-radius:6px;padding:10px 18px;font-size:13px;font-weight:600;cursor:pointer}</style></head><body><div class="card"><h1>You're Offline</h1><p>JomaJatra needs an active internet connection to show live group balances and transactions.</p><button onclick="location.reload()">Try Again</button></div></body></html>`,
+            `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Offline — Savings Ledger</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f6faf7;color:#072a1f;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center}.card{max-width:360px;background:#fff;border:1px solid #d7e5dd;border-radius:8px;padding:28px 24px}h1{font-size:18px;margin:0 0 8px}p{font-size:13px;color:#4f6b61;margin:0 0 18px;line-height:1.5}button{background:#046c4e;color:#fff;border:0;border-radius:6px;padding:10px 18px;font-size:13px;font-weight:600;cursor:pointer}</style></head><body><div class="card"><h1>You're Offline</h1><p>This app needs an active internet connection to show live group balances and transactions.</p><button onclick="location.reload()">Try Again</button></div></body></html>`,
             { headers: { "Content-Type": "text/html; charset=utf-8" } },
           ),
       ),
@@ -72,10 +72,10 @@ self.addEventListener("push", (event) => {
   try {
     payload = event.data.json();
   } catch {
-    payload = { title: "JomaJatra", body: event.data.text() };
+    payload = { title: "Savings Ledger", body: event.data.text() };
   }
 
-  const title = payload.title || "JomaJatra Update";
+  const title = payload.title || "Ledger Update";
   const actions = Array.isArray(payload.actions)
     ? payload.actions
         .filter((a) => a && a.title)

@@ -2,6 +2,7 @@ import { Providers } from "@/components/providers";
 import PwaRegister from "@/components/shared/PwaRegister";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import ReduxProvider from "@/redux/ReduxProvider";
+import { DEFAULT_SITE_CONFIG } from "@/lib/site-config";
 import { getCachedSiteConfig } from "@/server/modules/system/site-config.service";
 import type { Metadata, Viewport } from "next";
 import {
@@ -35,6 +36,10 @@ const jetbrainsMono = JetBrains_Mono({
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteConfig = await getCachedSiteConfig();
+  const hasCustomIcon =
+    siteConfig.iconLogoUrl &&
+    siteConfig.iconLogoUrl !== DEFAULT_SITE_CONFIG.iconLogoUrl;
+
   return {
     title: siteConfig.siteName,
     description: siteConfig.tagline,
@@ -44,19 +49,33 @@ export async function generateMetadata(): Promise<Metadata> {
       title: siteConfig.shortName,
       statusBarStyle: "default",
     },
-    icons: {
-      icon: [
-        { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
-        { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
-      ],
-      apple: [
-        {
-          url: "/icons/apple-touch-icon.png",
-          sizes: "180x180",
-          type: "image/png",
+    icons: hasCustomIcon
+      ? {
+          icon: [{ url: siteConfig.iconLogoUrl }],
+          shortcut: [{ url: siteConfig.iconLogoUrl }],
+          apple: [{ url: siteConfig.iconLogoUrl }],
+        }
+      : {
+          icon: [
+            {
+              url: "/icons/icon-192x192.png",
+              sizes: "192x192",
+              type: "image/png",
+            },
+            {
+              url: "/icons/icon-512x512.png",
+              sizes: "512x512",
+              type: "image/png",
+            },
+          ],
+          apple: [
+            {
+              url: "/icons/apple-touch-icon.png",
+              sizes: "180x180",
+              type: "image/png",
+            },
+          ],
         },
-      ],
-    },
   };
 }
 

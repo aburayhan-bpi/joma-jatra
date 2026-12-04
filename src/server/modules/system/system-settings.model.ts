@@ -26,6 +26,26 @@ export interface ISystemSettingsDocument extends Document {
   updatedAt: Date;
 }
 
+const siteConfigSchema = new Schema<ISiteConfig>(
+  {
+    siteName: { type: String, trim: true, maxlength: 50 },
+    shortName: { type: String, trim: true, maxlength: 25 },
+    tagline: { type: String, trim: true, maxlength: 140 },
+    headerSubtitle: { type: String, trim: true, maxlength: 60 },
+    logoUrl: { type: String, trim: true, maxlength: 1000 },
+    iconLogoUrl: { type: String, trim: true, maxlength: 1000 },
+    supportEmail: { type: String, trim: true, lowercase: true, maxlength: 120 },
+    earlyBirdCutoffDay: { type: Number, min: 1, max: 15 },
+    quickDepositAmounts: { type: [Number], default: undefined },
+    announcementEnabled: { type: Boolean },
+    announcementTone: { type: String, enum: ANNOUNCEMENT_TONES },
+    announcementText: { type: String, trim: true, maxlength: 220 },
+    auditFreezeEnabled: { type: Boolean },
+    auditFreezeReason: { type: String, trim: true, maxlength: 200 },
+  },
+  { _id: false },
+);
+
 const systemSettingsSchema = new Schema<ISystemSettingsDocument>(
   {
     key: {
@@ -96,23 +116,7 @@ const systemSettingsSchema = new Schema<ISystemSettingsDocument>(
       default: [],
     },
     siteConfig: {
-      type: {
-        _id: false,
-        siteName: { type: String, trim: true, maxlength: 50 },
-        shortName: { type: String, trim: true, maxlength: 25 },
-        tagline: { type: String, trim: true, maxlength: 140 },
-        headerSubtitle: { type: String, trim: true, maxlength: 60 },
-        logoUrl: { type: String, trim: true, maxlength: 1000 },
-        iconLogoUrl: { type: String, trim: true, maxlength: 1000 },
-        supportEmail: { type: String, trim: true, lowercase: true, maxlength: 120 },
-        earlyBirdCutoffDay: { type: Number, min: 1, max: 15 },
-        quickDepositAmounts: { type: [Number], default: undefined },
-        announcementEnabled: { type: Boolean },
-        announcementTone: { type: String, enum: ANNOUNCEMENT_TONES },
-        announcementText: { type: String, trim: true, maxlength: 220 },
-        auditFreezeEnabled: { type: Boolean },
-        auditFreezeReason: { type: String, trim: true, maxlength: 200 },
-      },
+      type: siteConfigSchema,
       default: undefined,
     },
     updatedBy: {
@@ -132,7 +136,7 @@ if (
   mongoose.models.SystemSettings &&
   (!mongoose.models.SystemSettings.schema.path("groupMissionTitle") ||
     !mongoose.models.SystemSettings.schema.path("autoNotificationRules") ||
-    !mongoose.models.SystemSettings.schema.path("siteConfig"))
+    !mongoose.models.SystemSettings.schema.path("siteConfig.siteName"))
 ) {
   mongoose.deleteModel("SystemSettings");
 }

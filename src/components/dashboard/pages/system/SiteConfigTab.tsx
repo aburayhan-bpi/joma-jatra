@@ -29,8 +29,23 @@ import {
   X,
 } from "lucide-react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+
+function formatOrdinal(day: number): string {
+  if (day >= 11 && day <= 13) return `${day}th`;
+  switch (day % 10) {
+    case 1:
+      return `${day}st`;
+    case 2:
+      return `${day}nd`;
+    case 3:
+      return `${day}rd`;
+    default:
+      return `${day}th`;
+  }
+}
 
 const CUTOFF_DAY_OPTIONS = Array.from({ length: 15 }, (_, idx) => {
   const day = idx + 1;
@@ -54,6 +69,7 @@ const ANNOUNCEMENT_TONE_OPTIONS: Array<{
  * Clean, non-overwhelming workspace for branding, habit rules, notices, and audit freeze.
  */
 export default function SiteConfigTab() {
+  const router = useRouter();
   const { data: configRes, isLoading } = useGetSiteConfigQuery();
   const [updateSiteConfig, { isLoading: isSaving }] =
     useUpdateSiteConfigMutation();
@@ -66,6 +82,9 @@ export default function SiteConfigTab() {
   const [draft, setDraft] = useState<Partial<ISiteConfig>>({});
   const [quickAmountInput, setQuickAmountInput] = useState("");
   const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [removingAsset, setRemovingAsset] = useState<"logo" | "icon" | null>(
+    null,
+  );
 
   const effectiveConfig: ISiteConfig = useMemo(
     () => ({ ...savedConfig, ...draft }),
@@ -133,6 +152,14 @@ export default function SiteConfigTab() {
       toast.error("Tagline must be at least 2 characters");
       return;
     }
+    const cleanSupportEmail = effectiveConfig.supportEmail.trim();
+    if (
+      cleanSupportEmail &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanSupportEmail)
+    ) {
+      toast.error("Please enter a valid support email address");
+      return;
+    }
     if (
       effectiveConfig.announcementEnabled &&
       !effectiveConfig.announcementText.trim()
@@ -162,6 +189,7 @@ export default function SiteConfigTab() {
         auditFreezeReason: effectiveConfig.auditFreezeReason.trim(),
       }).unwrap();
       setDraft({});
+      router.refresh();
       toast.success("Site configuration saved and synced across the app");
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to save site configuration"));
@@ -173,6 +201,7 @@ export default function SiteConfigTab() {
       await resetSiteConfig().unwrap();
       setDraft({});
       setResetModalOpen(false);
+      router.refresh();
       toast.success("Site configuration restored to JomaJatra defaults");
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to reset site configuration"));
@@ -197,6 +226,7 @@ export default function SiteConfigTab() {
   return (
     <>
       <form
+        noValidate
         onSubmit={handleSave}
         className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start"
       >
@@ -298,21 +328,23 @@ export default function SiteConfigTab() {
                     setField("logoUrl", url || DEFAULT_SITE_CONFIG.logoUrl)
                   }
                   folder="joma-jatra/branding"
-                  attachedText="Wide logo active"
+                  attachedText={
+                    effectiveConfig.logoUrl === DEFAULT_SITE_CONFIG.logoUrl
+                      ? "Default wide logo"
+                      : "Custom wide logo"
+                  }
                   uploadPromptText="Upload wide logo (JPG, PNG, WEBP — max 5MB)"
-                  successMessage="Brand logo uploaded"
+                  successMessage="Wide logo loaded into preview — click Save Config to apply"
+                  allowReplace
+                  allowRemove={
+                    effectiveConfig.logoUrl !== DEFAULT_SITE_CONFIG.logoUrl
+                  }
+                  onRemoveRequest={() => setRemovingAsset("logo")}
+                  imageFit="contain"
                 />
-                {effectiveConfig.logoUrl !== DEFAULT_SITE_CONFIG.logoUrl && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setField("logoUrl", DEFAULT_SITE_CONFIG.logoUrl)
-                    }
-                    className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
-                  >
-                    Use default wide logo
-                  </button>
-                )}
+                <p className="text-[11px] text-muted-foreground">
+                  Shown in expanded Sidebar, Navbar, and Login header.
+                </p>
               </div>
 
               <div className="space-y-1.5">
@@ -326,22 +358,25 @@ export default function SiteConfigTab() {
                     )
                   }
                   folder="joma-jatra/branding"
-                  attachedText="Compact icon active"
+                  attachedText={
+                    effectiveConfig.iconLogoUrl ===
+                    DEFAULT_SITE_CONFIG.iconLogoUrl
+                      ? "Default compact icon"
+                      : "Custom compact icon"
+                  }
                   uploadPromptText="Upload square icon (JPG, PNG, WEBP — max 5MB)"
-                  successMessage="Brand icon uploaded"
+                  successMessage="Icon loaded into preview — click Save Config to apply"
+                  allowReplace
+                  allowRemove={
+                    effectiveConfig.iconLogoUrl !==
+                    DEFAULT_SITE_CONFIG.iconLogoUrl
+                  }
+                  onRemoveRequest={() => setRemovingAsset("icon")}
+                  imageFit="contain"
                 />
-                {effectiveConfig.iconLogoUrl !==
-                  DEFAULT_SITE_CONFIG.iconLogoUrl && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setField("iconLogoUrl", DEFAULT_SITE_CONFIG.iconLogoUrl)
-                    }
-                    className="text-[11px] font-medium text-primary hover:underline cursor-pointer"
-                  >
-                    Use default compact icon
-                  </button>
-                )}
+                <p className="text-[11px] text-muted-foreground">
+                  Shown in Browser Tab (Favicon), Collapsed Sidebar, and PWA Icon.
+                </p>
               </div>
             </div>
           </section>
@@ -402,8 +437,7 @@ export default function SiteConfigTab() {
               <div className="flex items-center gap-2 max-w-xs pt-1">
                 <input
                   type="number"
-                  min={1}
-                  max={10000000}
+                  step="any"
                   value={quickAmountInput}
                   onChange={(e) => setQuickAmountInput(e.target.value)}
                   onKeyDown={(e) => {
@@ -630,7 +664,7 @@ export default function SiteConfigTab() {
                 <p className="text-[11px] text-muted-foreground">
                   Early Bird cutoff:{" "}
                   <strong className="text-foreground">
-                    1st – {effectiveConfig.earlyBirdCutoffDay}th
+                    1st – {formatOrdinal(effectiveConfig.earlyBirdCutoffDay)}
                   </strong>{" "}
                   of month
                 </p>
@@ -681,6 +715,29 @@ export default function SiteConfigTab() {
           </div>
         </aside>
       </form>
+
+      <ConfirmModal
+        open={Boolean(removingAsset)}
+        title={
+          removingAsset === "icon"
+            ? "Remove Custom Compact Icon?"
+            : "Remove Custom Wide Logo?"
+        }
+        description="This removes your custom uploaded image and switches back to the default JomaJatra asset. Click Save Config to apply."
+        confirmText="Remove & Use Default"
+        tone="danger"
+        onConfirm={() => {
+          if (removingAsset === "icon") {
+            setField("iconLogoUrl", DEFAULT_SITE_CONFIG.iconLogoUrl);
+            toast.info("Reverted to default compact icon — click Save Config to apply");
+          } else if (removingAsset === "logo") {
+            setField("logoUrl", DEFAULT_SITE_CONFIG.logoUrl);
+            toast.info("Reverted to default wide logo — click Save Config to apply");
+          }
+          setRemovingAsset(null);
+        }}
+        onClose={() => setRemovingAsset(null)}
+      />
 
       <ConfirmModal
         open={resetModalOpen}

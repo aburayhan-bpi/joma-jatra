@@ -39,7 +39,7 @@ const ConfirmModal = ({
     document.body.style.overflow = "hidden";
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !loading) {
         onClose();
       }
     };
@@ -50,7 +50,7 @@ const ConfirmModal = ({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", handleEscape);
     };
-  }, [open, onClose]);
+  }, [open, loading, onClose]);
 
   if (!open || typeof document === "undefined") {
     return null;
@@ -65,8 +65,11 @@ const ConfirmModal = ({
       <button
         type="button"
         aria-label="Close confirm dialog"
-        className="fixed inset-0 bg-black/45 backdrop-blur-[1px] cursor-pointer"
-        onClick={onClose}
+        disabled={loading}
+        className="fixed inset-0 bg-black/45 backdrop-blur-[1px] cursor-pointer disabled:cursor-not-allowed"
+        onClick={() => {
+          if (!loading) onClose();
+        }}
       />
 
       <div className="relative z-101 my-auto w-full max-w-md modal-panel overflow-y-auto overscroll-contain modal-scroll-body rounded-md border border-border bg-card p-5 shadow-[0_14px_38px_rgba(7,42,31,0.16)] sm:p-6">
@@ -80,8 +83,11 @@ const ConfirmModal = ({
 
           <button
             type="button"
-            onClick={onClose}
-            className="inline-flex size-8 items-center justify-center rounded text-muted-foreground transition-colors hover:cursor-pointer hover:bg-muted hover:text-foreground"
+            disabled={loading}
+            onClick={() => {
+              if (!loading) onClose();
+            }}
+            className="inline-flex size-8 items-center justify-center rounded text-muted-foreground transition-colors hover:cursor-pointer hover:bg-muted hover:text-foreground disabled:opacity-50"
             aria-label="Close dialog"
           >
             <X className="size-4" />

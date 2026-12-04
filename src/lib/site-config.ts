@@ -94,7 +94,7 @@ export function normalizeSiteConfig(
     supportEmail: cleanOptionalText(
       raw?.supportEmail,
       DEFAULT_SITE_CONFIG.supportEmail,
-    ),
+    ).toLowerCase(),
     earlyBirdCutoffDay,
     quickDepositAmounts:
       parsedAmounts.length > 0

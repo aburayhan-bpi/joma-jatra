@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { WEBSITE_DETAILS } from "@/lib/constants";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
 import { AlertTriangle, Home, RefreshCcw } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
@@ -13,6 +13,8 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const { siteConfig } = useSiteConfig();
+
   useEffect(() => {
     // Optionally log to an error reporting service here
     console.error("App Error:", error);
@@ -64,8 +66,11 @@ export default function GlobalError({
       </div>
 
       {/* Footer note */}
-      <p className="absolute bottom-8 text-xs font-medium text-subtitle/50 tracking-widest uppercase">
-        {WEBSITE_DETAILS.SITE_ONLY_NAME} &bull; {new Date().getFullYear()}
+      <p
+        suppressHydrationWarning
+        className="absolute bottom-8 text-xs font-medium text-subtitle/50 tracking-widest uppercase"
+      >
+        {siteConfig.shortName} &bull; {new Date().getFullYear()}
       </p>
     </div>
   );

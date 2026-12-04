@@ -42,6 +42,7 @@ import {
 } from "./backup-codec";
 import { SystemBackupModel } from "./system-backup.model";
 import { SystemSettingsModel } from "./system-settings.model";
+import { invalidateSiteConfigCache } from "./site-config.service";
 
 const COLLECTION_MODELS: Record<
   BackupCollectionKey,
@@ -350,9 +351,13 @@ export async function createSystemBackup(
   await connectDB();
 
   const trigger: BackupTrigger = input.trigger || "MANUAL";
-  const rawCollections = await readLiveRawCollections();
+  const [rawCollections, rawSystemSettings] = await Promise.all([
+    readLiveRawCollections(),
+    SystemSettingsModel.collection.findOne({ key: "backup_policy" }),
+  ]);
   const { envelope, checksumSha256, counts } = buildBackupEnvelope({
     rawCollections,
+    systemSettings: rawSystemSettings as Record<string, unknown> | null,
     exportedBy: actor
       ? { id: actor.id, name: actor.name }
       : { name: "Automated Daily Cron" },
@@ -471,6 +476,7 @@ export async function exportSystemBackupFile(
   }
 
   let rawCollections: RawBackupCollections;
+  let rawSystemSettings: Record<string, unknown> | null = null;
   let note = "";
   let exportedAt: string | undefined;
 
@@ -486,14 +492,21 @@ export async function exportSystemBackupFile(
     const decompressed = zlib.gunzipSync(snapshot.compressedData).toString("utf8");
     const parsed = parseAndValidateBackupEnvelope(decompressed);
     rawCollections = parsed.collections;
+    rawSystemSettings = parsed.systemSettings;
     note = snapshot.note || snapshot.title;
     exportedAt = parsed.exportedAt;
   } else {
-    rawCollections = await readLiveRawCollections();
+    const [collectionsData, settingsData] = await Promise.all([
+      readLiveRawCollections(),
+      SystemSettingsModel.collection.findOne({ key: "backup_policy" }),
+    ]);
+    rawCollections = collectionsData;
+    rawSystemSettings = settingsData as Record<string, unknown> | null;
   }
 
   const { envelope, checksumSha256, counts } = buildBackupEnvelope({
     rawCollections,
+    systemSettings: rawSystemSettings,
     exportedBy: { id: actor.id, name: actor.name },
     includeCredentials: input.includeCredentials,
     note,
@@ -646,6 +659,18 @@ export async function executeSystemRestore(
           await model.collection.insertMany(docs, { session, ordered: true });
         }
       }
+      if (parsed.systemSettings) {
+        const restoredSettings: Record<string, unknown> = {
+          ...parsed.systemSettings,
+        };
+        delete restoredSettings._id;
+        delete restoredSettings.__v;
+        await SystemSettingsModel.collection.updateOne(
+          { key: "backup_policy" },
+          { $set: { ...restoredSettings, key: "backup_policy" } },
+          { session, upsert: true },
+        );
+      }
     });
   } finally {
     await session.endSession();
@@ -680,6 +705,8 @@ export async function executeSystemRestore(
     accessToken = signAccessToken(payload);
     refreshToken = signRefreshToken(payload);
   }
+
+  invalidateSiteConfigCache();
 
   return {
     restored: true,

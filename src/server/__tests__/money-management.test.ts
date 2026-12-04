@@ -35,6 +35,7 @@ import {
   validateReturnPayoutFee,
 } from "../shared/accounting.service";
 import { updateGroupMissionSchema } from "../../app/api/v1/dashboard/mission/route";
+import { applySiteBrandingToEmail } from "../shared/email";
 import {
   buildAdminPasswordResetEmail,
   buildBackupSnapshotEmail,
@@ -1235,15 +1236,24 @@ describe("Domain Zod Validations", () => {
       }).success,
     ).toBe(false);
 
+    // Partial PATCH enabling announcement without repeating announcementText succeeds at Zod layer
+    expect(
+      updateSiteConfigSchema.safeParse({
+        announcementEnabled: true,
+      }).success,
+    ).toBe(true);
+
     // Falls back safely when persisted fields are empty or invalid
     const normalized = normalizeSiteConfig({
       siteName: "   ",
       logoUrl: "javascript:alert(1)",
+      supportEmail: "  Admin@JomaJatra.App ",
       earlyBirdCutoffDay: 99,
       quickDepositAmounts: [200, -5, 200, 500],
     });
     expect(normalized.siteName).toBe("JomaJatra");
     expect(normalized.logoUrl).toBe("/joma-jatra.png");
+    expect(normalized.supportEmail).toBe("admin@jomajatra.app");
     expect(normalized.earlyBirdCutoffDay).toBe(5);
     expect(normalized.quickDepositAmounts).toEqual([200, 500]);
 
@@ -1263,5 +1273,112 @@ describe("Domain Zod Validations", () => {
       earlyBirdCutoffDay: 5,
     });
     expect(strictCutoff.isEarlyBird).toBe(false);
+  });
+
+  it("applies custom site branding cleanly to email templates and preserves systemSettings in backups", async () => {
+    const mongooseMod = await import("mongoose");
+    const sampleMail = buildBackupSnapshotEmail({
+      recipientName: "Karim",
+      triggerLabel: "Manual Snapshot",
+      filename: "snapshot.json.gz",
+      checksumSha256: "abc123def456",
+      compressedBytes: 4096,
+      counts: { users: 3, paymentAccounts: 2, deposits: 5, depositReturns: 1 },
+      capturedAt: new Date("2026-12-04T10:00:00Z"),
+      appBaseUrl: "https://joma-jatra.vercel.app",
+    });
+
+    const branded = applySiteBrandingToEmail(sampleMail, {
+      siteName: "Bondhu & Sons",
+      logoUrl: "https://res.cloudinary.com/demo/image/upload/v1/brand-wide.png",
+    });
+    expect(branded.subject).toContain("Bondhu & Sons");
+    expect(branded.subject).not.toContain("JomaJatra");
+    expect(branded.text).toContain("Bondhu & Sons");
+    expect(branded.text).toContain("https://joma-jatra.vercel.app/dashboard/system");
+    expect(branded.html).toContain("Bondhu &amp; Sons");
+    expect(branded.html).toContain(
+      "https://res.cloudinary.com/demo/image/upload/v1/brand-wide.png",
+    );
+    expect(branded.html).not.toContain("/joma-jatra.png");
+
+    // Verify default siteConfig leaves email unchanged
+    const unbranded = applySiteBrandingToEmail(sampleMail, {
+      siteName: "JomaJatra",
+      logoUrl: "/joma-jatra.png",
+    });
+    expect(unbranded.subject).toBe(sampleMail.subject);
+    expect(unbranded.html).toBe(sampleMail.html);
+
+    // Verify SystemSettings (siteConfig + dates) roundtrip cleanly in plain & encrypted backups
+    const oid = new mongooseMod.default.Types.ObjectId();
+    const missionDeadline = new Date("2027-06-30T00:00:00.000Z");
+    const rawCollections = {
+      users: [
+        {
+          _id: oid,
+          name: "Abu Rayhan",
+          email: "rayhan@jomajatra.app",
+          password: "$2b$10$hashedpasswordplaceholder",
+          role: "ADMIN",
+          status: "ACTIVE",
+          isDeleted: false,
+        },
+      ],
+      paymentAccounts: [],
+      deposits: [],
+      depositReturns: [],
+      accountTransfers: [],
+      accountCharges: [],
+      chargeAllocations: [],
+      monthlyTargets: [],
+      activityLogs: [],
+    };
+    const rawSettings = {
+      key: "backup_policy",
+      groupMissionTitle: "Annual Fund",
+      groupMissionTargetAmount: 500000,
+      groupMissionDeadline: missionDeadline,
+      siteConfig: {
+        siteName: "Bondhu Somity",
+        shortName: "Bondhu",
+        supportEmail: "help@bondhu.org",
+      },
+    };
+
+    const plainWithSettings = buildBackupEnvelope({
+      rawCollections,
+      systemSettings: rawSettings,
+      exportedBy: { id: oid.toString(), name: "Abu Rayhan" },
+      includeCredentials: true,
+    });
+    const parsedPlainWithSettings = parseAndValidateBackupEnvelope(
+      JSON.stringify(plainWithSettings.envelope),
+    );
+    expect(parsedPlainWithSettings.systemSettings?.groupMissionDeadline).toBeInstanceOf(
+      Date,
+    );
+    expect(
+      (
+        parsedPlainWithSettings.systemSettings?.siteConfig as {
+          siteName?: string;
+        }
+      )?.siteName,
+    ).toBe("Bondhu Somity");
+
+    const encryptedWithSettings = buildBackupEnvelope({
+      rawCollections,
+      systemSettings: rawSettings,
+      exportedBy: { id: oid.toString(), name: "Abu Rayhan" },
+      includeCredentials: true,
+      passphrase: "BackupSecret!2026",
+    });
+    const parsedEncWithSettings = parseAndValidateBackupEnvelope(
+      JSON.stringify(encryptedWithSettings.envelope),
+      "BackupSecret!2026",
+    );
+    expect(parsedEncWithSettings.systemSettings?.groupMissionTitle).toBe(
+      "Annual Fund",
+    );
   });
 });

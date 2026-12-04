@@ -131,7 +131,11 @@ export const updateSiteConfigSchema = z
     supportEmail: z
       .union([
         z.literal(""),
-        z.string().trim().email("Please enter a valid support email"),
+        z
+          .string()
+          .trim()
+          .max(120, "Support email must not exceed 120 characters")
+          .email("Please enter a valid support email"),
       ])
       .optional(),
     earlyBirdCutoffDay: z.number().int().min(1).max(15).optional(),
@@ -147,7 +151,11 @@ export const updateSiteConfigSchema = z
     auditFreezeReason: z.string().trim().max(200).optional(),
   })
   .superRefine((data, ctx) => {
-    if (data.announcementEnabled && !data.announcementText?.trim()) {
+    if (
+      data.announcementEnabled &&
+      data.announcementText !== undefined &&
+      !data.announcementText.trim()
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["announcementText"],

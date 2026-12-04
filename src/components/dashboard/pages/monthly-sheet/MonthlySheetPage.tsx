@@ -109,7 +109,7 @@ export default function MonthlySheetPage() {
       toast.error("No data available to export");
       return;
     }
-    exportMonthlyMatrixExcel(matrix, year);
+    exportMonthlyMatrixExcel(matrix, year, siteConfig);
     toast.success("Excel statement downloaded");
   };
 
@@ -118,7 +118,7 @@ export default function MonthlySheetPage() {
       toast.error("No data available to export");
       return;
     }
-    await exportMonthlyMatrixPdf(matrix, year);
+    await exportMonthlyMatrixPdf(matrix, year, siteConfig);
     toast.success("PDF statement downloaded");
   };
 

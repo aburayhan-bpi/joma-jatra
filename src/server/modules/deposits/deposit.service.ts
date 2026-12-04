@@ -362,9 +362,7 @@ export async function updateDeposit(
         "Only your own PENDING deposit requests can be edited. Approved records are locked.",
       );
     }
-    if (actor.role === "MEMBER") {
-      await assertSubmissionsNotFrozen(actor.role);
-    }
+    await assertSubmissionsNotFrozen(actor.role);
   }
 
   const before = {
@@ -503,6 +501,7 @@ export async function reviewDeposit(
   input: { status: "APPROVED" | "REJECTED"; rejectionReason?: string },
 ) {
   await connectDB();
+  await assertSubmissionsNotFrozen(actor.role);
 
   const deposit = await DepositModel.findOne({
     _id: toObjectId(id, "depositId"),
@@ -643,6 +642,7 @@ export async function softDeleteDeposit(actor: AuthUser, id: string) {
     if (!isOwner || deposit.status !== "PENDING") {
       throw forbidden("You can only cancel your own PENDING deposit requests");
     }
+    await assertSubmissionsNotFrozen(actor.role);
   }
 
   // Prevent soft-deleting an APPROVED deposit if doing so would make member/account negative or invalidate pending returns

@@ -1,7 +1,7 @@
 import { DEFAULT_SITE_CONFIG, normalizeSiteConfig } from "@/lib/site-config";
 import { ISiteConfig, IUpdateSiteConfigPayload } from "@/types/global";
 import { revalidatePath, revalidateTag, unstable_cache } from "next/cache";
-import { forbidden } from "../../core/app-error";
+import { badRequest, forbidden } from "../../core/app-error";
 import { AuthUser } from "../../core/auth-guard";
 import { connectDB } from "../../core/db";
 import { toObjectId } from "../../shared/normalize";
@@ -10,10 +10,11 @@ import { SystemSettingsModel } from "./system-settings.model";
 
 const SITE_CONFIG_CACHE_TAG = "site-config";
 
-function invalidateSiteConfigCache() {
+export function invalidateSiteConfigCache() {
   try {
-    revalidateTag(SITE_CONFIG_CACHE_TAG, "max");
+    revalidateTag(SITE_CONFIG_CACHE_TAG, { expire: 0 });
     revalidatePath("/", "layout");
+    revalidatePath("/manifest.webmanifest");
   } catch {
     // Ignore outside Next.js server request context (e.g. unit tests)
   }
@@ -70,10 +71,11 @@ export async function updateSiteConfig(
 ): Promise<ISiteConfig> {
   await connectDB();
 
-  let settings = await SystemSettingsModel.findOne({ key: "backup_policy" });
-  if (!settings) {
-    settings = await SystemSettingsModel.create({ key: "backup_policy" });
-  }
+  const settings = await SystemSettingsModel.findOneAndUpdate(
+    { key: "backup_policy" },
+    { $setOnInsert: { key: "backup_policy" } },
+    { upsert: true, new: true },
+  );
 
   const before = normalizeSiteConfig(settings.siteConfig);
   const next = normalizeSiteConfig({
@@ -81,9 +83,22 @@ export async function updateSiteConfig(
     ...input,
   });
 
-  settings.siteConfig = next;
-  settings.updatedBy = toObjectId(actor.id, "actorId");
-  await settings.save();
+  if (next.announcementEnabled && !next.announcementText.trim()) {
+    throw badRequest(
+      "Please enter an announcement message before enabling the banner",
+    );
+  }
+
+  await SystemSettingsModel.updateOne(
+    { _id: settings._id },
+    {
+      $set: {
+        siteConfig: next,
+        updatedBy: toObjectId(actor.id, "actorId"),
+      },
+    },
+    { runValidators: true },
+  );
 
   await logActivity({
     entityType: "SYSTEM",
@@ -117,17 +132,25 @@ export async function updateSiteConfig(
 export async function resetSiteConfig(actor: AuthUser): Promise<ISiteConfig> {
   await connectDB();
 
-  let settings = await SystemSettingsModel.findOne({ key: "backup_policy" });
-  if (!settings) {
-    settings = await SystemSettingsModel.create({ key: "backup_policy" });
-  }
+  const settings = await SystemSettingsModel.findOneAndUpdate(
+    { key: "backup_policy" },
+    { $setOnInsert: { key: "backup_policy" } },
+    { upsert: true, new: true },
+  );
 
   const before = normalizeSiteConfig(settings.siteConfig);
   const next = { ...DEFAULT_SITE_CONFIG };
 
-  settings.siteConfig = next;
-  settings.updatedBy = toObjectId(actor.id, "actorId");
-  await settings.save();
+  await SystemSettingsModel.updateOne(
+    { _id: settings._id },
+    {
+      $set: {
+        siteConfig: next,
+        updatedBy: toObjectId(actor.id, "actorId"),
+      },
+    },
+    { runValidators: true },
+  );
 
   await logActivity({
     entityType: "SYSTEM",

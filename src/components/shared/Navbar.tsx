@@ -376,7 +376,10 @@ const Navbar = () => {
                 </Link>
 
                 <div className="mt-4 flex flex-col items-center gap-1">
-                  <p className="text-xs text-muted-foreground font-bold uppercase tracking-[0.2em]">
+                  <p
+                    suppressHydrationWarning
+                    className="text-xs text-muted-foreground font-bold uppercase tracking-[0.2em]"
+                  >
                     © {new Date().getFullYear()} {siteConfig.siteName}
                   </p>
                 </div>

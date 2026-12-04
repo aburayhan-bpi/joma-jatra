@@ -1,5 +1,7 @@
 "use client";
 
+import { useSiteConfig } from "@/hooks/useSiteConfig";
+import { DEFAULT_SITE_CONFIG } from "@/lib/site-config";
 import { NotificationChannel, NotificationStyle } from "@/types/backend";
 import { INotificationActionButton } from "@/types/global";
 import {
@@ -93,6 +95,13 @@ export default function NotificationLivePreview({
   requireInteraction,
   silent,
 }: NotificationLivePreviewProps) {
+  const { siteConfig } = useSiteConfig();
+  const previewIconUrl =
+    siteConfig.iconLogoUrl &&
+    siteConfig.iconLogoUrl !== DEFAULT_SITE_CONFIG.iconLogoUrl
+      ? siteConfig.iconLogoUrl
+      : "/icons/icon-192x192.png";
+  const isRemoteIcon = previewIconUrl.startsWith("http");
   const [darkOS, setDarkOS] = useState(false);
 
   const meta = STYLE_ICON_MAP[style] || STYLE_ICON_MAP.ANNOUNCEMENT;
@@ -233,14 +242,15 @@ export default function NotificationLivePreview({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <Image
-                      src="/icons/icon-192x192.png"
-                      alt="JomaJatra"
+                      src={previewIconUrl}
+                      alt={siteConfig.siteName}
                       width={14}
                       height={14}
-                      className="rounded-[2px] shrink-0"
+                      unoptimized={isRemoteIcon}
+                      className="rounded-[2px] shrink-0 object-contain"
                     />
                     <span className={`text-[11px] truncate ${toastSubtle}`}>
-                      JomaJatra &middot; jomajatra.app
+                      {siteConfig.shortName} &middot; Ledger Alert
                     </span>
                   </div>
                   <X className={`w-3.5 h-3.5 shrink-0 ${toastSubtle}`} />
@@ -250,11 +260,12 @@ export default function NotificationLivePreview({
                 <div className="flex items-start gap-3">
                   <div className="w-10 h-10 rounded-md overflow-hidden border border-black/10 bg-[#f6faf7] shrink-0 flex items-center justify-center">
                     <Image
-                      src="/icons/icon-192x192.png"
-                      alt="App Icon"
+                      src={previewIconUrl}
+                      alt={`${siteConfig.shortName} Icon`}
                       width={40}
                       height={40}
-                      className="object-cover"
+                      unoptimized={isRemoteIcon}
+                      className="object-contain"
                     />
                   </div>
                   <div className="min-w-0 flex-1">
@@ -323,13 +334,14 @@ export default function NotificationLivePreview({
                 className={`rounded-xl border backdrop-blur-md shadow-sm p-3 space-y-2 ${mobileCardSurface}`}
               >
                 <div className="flex items-start gap-2.5">
-                  <div className="w-8 h-8 rounded-lg overflow-hidden border border-black/10 bg-[#f6faf7] shrink-0 mt-0.5">
+                  <div className="w-8 h-8 rounded-lg overflow-hidden border border-black/10 bg-[#f6faf7] shrink-0 mt-0.5 flex items-center justify-center">
                     <Image
-                      src="/icons/icon-192x192.png"
-                      alt="JomaJatra"
+                      src={previewIconUrl}
+                      alt={siteConfig.siteName}
                       width={32}
                       height={32}
-                      className="object-cover"
+                      unoptimized={isRemoteIcon}
+                      className="object-contain"
                     />
                   </div>
                   <div className="min-w-0 flex-1">

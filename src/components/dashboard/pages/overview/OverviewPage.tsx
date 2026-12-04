@@ -9,6 +9,7 @@ import ProofPreviewModal, {
   ProofPreviewData,
 } from "@/components/shared/ProofPreviewModal";
 import StatusPill from "@/components/shared/StatusPill";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
 import {
   useGetDashboardSummaryQuery,
   useGetMonthlyMatrixQuery,
@@ -92,6 +93,7 @@ function formatWaitingBadge(
  */
 export default function OverviewPage() {
   const user = useAppSelector(selectCurrentUser);
+  const { siteConfig } = useSiteConfig();
   const isAdmin = user?.role === "ADMIN";
   const isManager = isAdmin || user?.role === "CASHIER";
   const hasActiveCashier = Boolean(user?.hasActiveCashier);
@@ -214,7 +216,7 @@ export default function OverviewPage() {
             )}
             {mySavings.isEarlyBird && (
               <span
-                title="Deposited before or within the first 5 days of this month"
+                title={`Deposited before or within the first ${siteConfig.earlyBirdCutoffDay} day${siteConfig.earlyBirdCutoffDay === 1 ? "" : "s"} of this month`}
                 className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full bg-[#e9f4ef] border border-[#b9dacb] text-[#046c4e] text-[11px] font-semibold leading-none whitespace-nowrap"
               >
                 <Zap className="w-3 h-3 shrink-0" />

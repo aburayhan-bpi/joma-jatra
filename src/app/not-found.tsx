@@ -1,11 +1,13 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { WEBSITE_DETAILS } from "@/lib/constants";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
 export default function NotFoundPage() {
+  const { siteConfig } = useSiteConfig();
+
   return (
     /* Soft emerald-tinted light gradient matching JomaJatra brand */
     <div className="min-h-screen flex flex-col items-center justify-center bg-linear-to-b from-dashboard-bg to-soft-emerald px-4">
@@ -44,8 +46,11 @@ export default function NotFoundPage() {
       </div>
 
       {/* Footer note - Subtle branding */}
-      <p className="absolute bottom-8 text-xs font-medium text-subtitle/60 tracking-wider uppercase">
-        {WEBSITE_DETAILS.SITE_ONLY_NAME} &bull; {new Date().getFullYear()}
+      <p
+        suppressHydrationWarning
+        className="absolute bottom-8 text-xs font-medium text-subtitle/60 tracking-wider uppercase"
+      >
+        {siteConfig.shortName} &bull; {new Date().getFullYear()}
       </p>
     </div>
   );

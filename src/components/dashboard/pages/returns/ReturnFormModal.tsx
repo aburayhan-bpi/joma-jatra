@@ -155,6 +155,10 @@ function ReturnForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isFrozenForNew) {
+      toast.error(siteConfig.auditFreezeReason);
+      return;
+    }
     const numericAmount = isEditingApproved
       ? Number(editingReturn?.amount || 0)
       : Number(amount);

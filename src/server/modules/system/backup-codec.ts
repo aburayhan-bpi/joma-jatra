@@ -38,6 +38,7 @@ export interface PlainBackupEnvelope {
   counts: ISystemBackupCounts;
   checksumSha256: string;
   collections: RawBackupCollections;
+  systemSettings?: Record<string, unknown> | null;
 }
 
 export interface EncryptedBackupEnvelope {
@@ -189,6 +190,7 @@ function decryptTextWithPassphrase(
  */
 export function buildBackupEnvelope(params: {
   rawCollections: RawBackupCollections;
+  systemSettings?: Record<string, unknown> | null;
   exportedBy: { id?: string; name?: string } | null;
   includeCredentials: boolean;
   note?: string;
@@ -203,6 +205,11 @@ export function buildBackupEnvelope(params: {
     params.rawCollections,
     params.includeCredentials,
   );
+  const ejsonSystemSettings = params.systemSettings
+    ? (JSON.parse(
+        EJSON.stringify(params.systemSettings),
+      ) as Record<string, unknown>)
+    : null;
   const counts = computeCollectionCounts(ejsonCollections);
   const checksumSha256 = computeCollectionsChecksum(ejsonCollections);
   const exportedAt = params.exportedAt || new Date().toISOString();
@@ -211,6 +218,7 @@ export function buildBackupEnvelope(params: {
     const secretPayload = JSON.stringify({
       checksumSha256,
       collections: ejsonCollections,
+      ...(ejsonSystemSettings ? { systemSettings: ejsonSystemSettings } : {}),
     });
     const encryptedFields = encryptTextWithPassphrase(
       secretPayload,
@@ -250,6 +258,7 @@ export function buildBackupEnvelope(params: {
       counts,
       checksumSha256,
       collections: ejsonCollections,
+      ...(ejsonSystemSettings ? { systemSettings: ejsonSystemSettings } : {}),
     },
     checksumSha256,
     counts,
@@ -286,6 +295,7 @@ export interface ParsedBackupResult {
   checksumSha256: string;
   counts: ISystemBackupCounts;
   collections: RawBackupCollections;
+  systemSettings: Record<string, unknown> | null;
   warnings: string[];
   blockingErrors: string[];
 }
@@ -329,6 +339,7 @@ export function parseAndValidateBackupEnvelope(
   const wasEncrypted = Boolean(parsedJson.encrypted);
   let checksumSha256 = "";
   let rawEjsonCollections: unknown;
+  let rawEjsonSystemSettings: unknown;
 
   if (wasEncrypted) {
     if (!passphrase || passphrase.length === 0) {
@@ -350,12 +361,15 @@ export function parseAndValidateBackupEnvelope(
     const decryptedObj = JSON.parse(decryptedText) as {
       checksumSha256?: string;
       collections?: unknown;
+      systemSettings?: unknown;
     };
     checksumSha256 = String(decryptedObj.checksumSha256 || "");
     rawEjsonCollections = decryptedObj.collections;
+    rawEjsonSystemSettings = decryptedObj.systemSettings;
   } else {
     checksumSha256 = String(parsedJson.checksumSha256 || "");
     rawEjsonCollections = parsedJson.collections;
+    rawEjsonSystemSettings = parsedJson.systemSettings;
   }
 
   if (!isPlainObject(rawEjsonCollections)) {
@@ -391,6 +405,11 @@ export function parseAndValidateBackupEnvelope(
       (doc) => EJSON.parse(JSON.stringify(doc)) as Record<string, unknown>,
     );
   }
+  const bsonSystemSettings = isPlainObject(rawEjsonSystemSettings)
+    ? (EJSON.parse(
+        JSON.stringify(rawEjsonSystemSettings),
+      ) as Record<string, unknown>)
+    : null;
 
   const counts = computeCollectionCounts(bsonCollections);
   const warnings: string[] = [];
@@ -444,6 +463,7 @@ export function parseAndValidateBackupEnvelope(
     checksumSha256: computedChecksum,
     counts,
     collections: bsonCollections,
+    systemSettings: bsonSystemSettings,
     warnings,
     blockingErrors,
   };

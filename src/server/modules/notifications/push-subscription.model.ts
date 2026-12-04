@@ -23,7 +23,6 @@ const pushSubscriptionSchema = new Schema<IPushSubscriptionDocument>(
       type: Schema.Types.ObjectId,
       ref: "User",
       required: true,
-      index: true,
     },
     endpoint: {
       type: String,
@@ -55,7 +54,6 @@ const pushSubscriptionSchema = new Schema<IPushSubscriptionDocument>(
     isActive: {
       type: Boolean,
       default: true,
-      index: true,
     },
     lastSuccessAt: {
       type: Date,

@@ -456,12 +456,12 @@ export async function updateReturn(
   if (!record) throw notFound("Return record not found");
 
   const isOwner = record.memberId.toString() === actor.id;
-  if (actor.role !== "ADMIN" && (!isOwner || record.status !== "PENDING")) {
-    throw forbidden(
-      "Only your own PENDING return requests can be edited. Approved returns are locked.",
-    );
-  }
-  if (actor.role === "MEMBER") {
+  if (actor.role !== "ADMIN") {
+    if (!isOwner || record.status !== "PENDING") {
+      throw forbidden(
+        "Only your own PENDING return requests can be edited. Approved returns are locked.",
+      );
+    }
     await assertSubmissionsNotFrozen(actor.role);
   }
 
@@ -634,6 +634,7 @@ export async function reviewReturn(
   },
 ) {
   await connectDB();
+  await assertSubmissionsNotFrozen(actor.role);
 
   const record = await DepositReturnModel.findOne({
     _id: toObjectId(id, "returnId"),
@@ -831,6 +832,7 @@ export async function softDeleteReturn(actor: AuthUser, id: string) {
     if (!isOwner || record.status !== "PENDING") {
       throw forbidden("You can only cancel your own PENDING return requests");
     }
+    await assertSubmissionsNotFrozen(actor.role);
   }
 
   record.isDeleted = true;

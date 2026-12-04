@@ -11,6 +11,7 @@ import ProofPreviewModal, {
   ProofPreviewData,
 } from "@/components/shared/ProofPreviewModal";
 import StatusPill from "@/components/shared/StatusPill";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
 import {
   useGetMemberAuditTrailQuery,
   useGetMemberByIdQuery,
@@ -76,6 +77,7 @@ function formatChangeLines(changes?: {
  */
 export default function MemberDetailsPage({ memberId }: { memberId: string }) {
   const user = useAppSelector(selectCurrentUser);
+  const { siteConfig } = useSiteConfig();
   const isManager = user?.role === "ADMIN" || user?.role === "CASHIER";
 
   const searchParams = useSearchParams();
@@ -150,10 +152,10 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
 
       const fullEntries = res.data || entries;
       if (format === "excel") {
-        exportMemberAuditExcel(member, fullEntries);
+        exportMemberAuditExcel(member, fullEntries, siteConfig);
         toast.success("Complete member Excel statement downloaded");
       } else {
-        await exportMemberAuditPdf(member, fullEntries);
+        await exportMemberAuditPdf(member, fullEntries, siteConfig);
         toast.success("Complete member PDF statement downloaded");
       }
     } catch {

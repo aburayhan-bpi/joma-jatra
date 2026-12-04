@@ -31,7 +31,32 @@ interface ExportTimeMeta {
   fileDate: string;
 }
 
-let cachedLogoDataUrl: string | null | undefined;
+export interface ExportBrandConfig {
+  siteName?: string;
+  tagline?: string;
+  iconLogoUrl?: string;
+}
+
+const DEFAULT_EXPORT_BRAND: Required<ExportBrandConfig> = {
+  siteName: "JomaJatra",
+  tagline: "Group Savings & Money Management Ledger",
+  iconLogoUrl: "/joma-jatra-icononly.png",
+};
+
+function resolveExportBrand(brand?: ExportBrandConfig): Required<ExportBrandConfig> {
+  return {
+    siteName: brand?.siteName?.trim() || DEFAULT_EXPORT_BRAND.siteName,
+    tagline: brand?.tagline?.trim() || DEFAULT_EXPORT_BRAND.tagline,
+    iconLogoUrl: brand?.iconLogoUrl?.trim() || DEFAULT_EXPORT_BRAND.iconLogoUrl,
+  };
+}
+
+function makeFilePrefix(siteName: string): string {
+  const safe = siteName.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  return safe || "JomaJatra";
+}
+
+const cachedLogoDataUrls = new Map<string, string | null>();
 
 /**
  * Formats consistent Asia/Dhaka (BDT) timestamp strings & dated file suffixes
@@ -76,9 +101,11 @@ function formatLedgerMoney(amount: number): string {
  * Loads `/joma-jatra-icononly.png` into a crisp PNG data URL once per session.
  * Times out safely so offline/PWA exports never stall if the asset is unreachable.
  */
-async function loadBrandLogoDataUrl(): Promise<string | null> {
-  if (cachedLogoDataUrl !== undefined) {
-    return cachedLogoDataUrl;
+async function loadBrandLogoDataUrl(
+  logoUrl = "/joma-jatra-icononly.png",
+): Promise<string | null> {
+  if (cachedLogoDataUrls.has(logoUrl)) {
+    return cachedLogoDataUrls.get(logoUrl) ?? null;
   }
   if (typeof window === "undefined" || typeof document === "undefined") {
     return null;
@@ -90,7 +117,7 @@ async function loadBrandLogoDataUrl(): Promise<string | null> {
     const finish = (result: string | null) => {
       if (settled) return;
       settled = true;
-      cachedLogoDataUrl = result;
+      cachedLogoDataUrls.set(logoUrl, result);
       resolve(result);
     };
 
@@ -114,7 +141,7 @@ async function loadBrandLogoDataUrl(): Promise<string | null> {
       clearTimeout(timer);
       finish(null);
     };
-    img.src = "/joma-jatra-icononly.png";
+    img.src = logoUrl;
   });
 }
 
@@ -355,6 +382,8 @@ function drawEditorialHeader(
     marginX: number;
     pageWidth: number;
     logoDataUrl: string | null;
+    brandName: string;
+    brandTagline: string;
     documentTitle: string;
     metaLine: string;
     timestampText: string;
@@ -364,6 +393,8 @@ function drawEditorialHeader(
     marginX,
     pageWidth,
     logoDataUrl,
+    brandName,
+    brandTagline,
     documentTitle,
     metaLine,
     timestampText,
@@ -375,12 +406,12 @@ function drawEditorialHeader(
     doc.addImage(logoDataUrl, "PNG", marginX, 34, 26, 26);
   }
 
-  drawText("JomaJatra", textStartX, 46, {
+  drawText(brandName, textStartX, 46, {
     fontSize: 13.5,
     bold: true,
     color: INK_DARK,
   });
-  drawText("Group Savings & Treasury Ledger", textStartX, 58, {
+  drawText(brandTagline, textStartX, 58, {
     fontSize: 8,
     color: INK_MUTED,
   });
@@ -463,6 +494,7 @@ function drawRunningFooters(
   pageWidth: number,
   footerY: number,
   timestampText: string,
+  brandName = "JomaJatra",
 ) {
   const totalPages = doc.getNumberOfPages();
   const rightEdge = pageWidth - marginX;
@@ -474,7 +506,7 @@ function drawRunningFooters(
     doc.line(marginX, footerY - 12, rightEdge, footerY - 12);
 
     drawText(
-      `JomaJatra  •  System-generated statement  •  ${timestampText}`,
+      `${brandName}  •  System-generated statement  •  ${timestampText}`,
       marginX,
       footerY,
       { fontSize: 7.5, color: INK_MUTED },
@@ -606,7 +638,10 @@ function buildAutoSizedWorksheet(
 export function exportMonthlyMatrixExcel(
   matrix: IMonthlyMatrixData,
   yearLabel = "All",
+  brand?: ExportBrandConfig,
 ) {
+  const resolvedBrand = resolveExportBrand(brand);
+  const filePrefix = makeFilePrefix(resolvedBrand.siteName);
   const meta = getExportTimeMeta();
   const headers = [
     "SL.",
@@ -652,7 +687,7 @@ export function exportMonthlyMatrixExcel(
   ]);
 
   const sheetAoa = [
-    [`JomaJatra — Monthly Savings Statement (${yearLabel})`],
+    [`${resolvedBrand.siteName} — Monthly Savings Statement (${yearLabel})`],
     [
       `Generated: ${meta.timestampText}  •  Active/Listed Members: ${matrix.rows.length}  •  Currency: BDT`,
     ],
@@ -682,7 +717,7 @@ export function exportMonthlyMatrixExcel(
     `${m.progressPercent}%`,
   ]);
   const targetsAoa = [
-    [`JomaJatra — Month-wise Target vs Collected (${yearLabel})`],
+    [`${resolvedBrand.siteName} — Month-wise Target vs Collected (${yearLabel})`],
     [`Generated: ${meta.timestampText}`],
     [],
     targetHeaders,
@@ -701,7 +736,7 @@ export function exportMonthlyMatrixExcel(
   XLSX.utils.book_append_sheet(workbook, targetsSheet, "Monthly Targets");
   XLSX.writeFile(
     workbook,
-    `JomaJatra_Monthly_Sheet_${yearLabel}_${meta.fileDate}.xlsx`,
+    `${filePrefix}_Monthly_Sheet_${yearLabel}_${meta.fileDate}.xlsx`,
   );
 }
 
@@ -711,10 +746,13 @@ export function exportMonthlyMatrixExcel(
 export async function exportMonthlyMatrixPdf(
   matrix: IMonthlyMatrixData,
   yearLabel = "All",
+  brand?: ExportBrandConfig,
 ) {
+  const resolvedBrand = resolveExportBrand(brand);
+  const filePrefix = makeFilePrefix(resolvedBrand.siteName);
   const [, logoDataUrl] = await Promise.all([
     waitForDocumentFonts(),
-    loadBrandLogoDataUrl(),
+    loadBrandLogoDataUrl(resolvedBrand.iconLogoUrl),
   ]);
 
   const meta = getExportTimeMeta();
@@ -729,6 +767,8 @@ export async function exportMonthlyMatrixPdf(
     marginX,
     pageWidth,
     logoDataUrl,
+    brandName: resolvedBrand.siteName,
+    brandTagline: resolvedBrand.tagline,
     documentTitle: "MONTHLY STATEMENT",
     metaLine: `Period: ${yearLabel}`,
     timestampText: meta.timestampText,
@@ -946,8 +986,16 @@ export async function exportMonthlyMatrixPdf(
     y += 19;
   }
 
-  drawRunningFooters(doc, drawText, marginX, pageWidth, 566, meta.timestampText);
-  doc.save(`JomaJatra_Monthly_Statement_${yearLabel}_${meta.fileDate}.pdf`);
+  drawRunningFooters(
+    doc,
+    drawText,
+    marginX,
+    pageWidth,
+    566,
+    meta.timestampText,
+    resolvedBrand.siteName,
+  );
+  doc.save(`${filePrefix}_Monthly_Statement_${yearLabel}_${meta.fileDate}.pdf`);
 }
 
 /**
@@ -956,7 +1004,10 @@ export async function exportMonthlyMatrixPdf(
 export function exportMemberAuditExcel(
   member: IMember,
   entries: IMemberAuditTrailEntry[],
+  brand?: ExportBrandConfig,
 ) {
+  const resolvedBrand = resolveExportBrand(brand);
+  const filePrefix = makeFilePrefix(resolvedBrand.siteName);
   const meta = getExportTimeMeta();
   const shortId = member.id ? member.id.slice(-8).toUpperCase() : "—";
   const headers = [
@@ -997,7 +1048,7 @@ export function exportMemberAuditExcel(
 
   const sheetAoa = [
     [
-      `JomaJatra — Member Statement  |  ${member.name} (${member.role} • ${member.status})`,
+      `${resolvedBrand.siteName} — Member Statement  |  ${member.name} (${member.role} • ${member.status})`,
     ],
     [
       `Member ID: ${shortId}  •  Email: ${member.email}${member.phone ? `  •  Phone: ${member.phone}` : ""}  •  Joined: ${formatDate(member.joinedAt)}  •  Generated: ${meta.timestampText}`,
@@ -1018,7 +1069,7 @@ export function exportMemberAuditExcel(
   const safeName = member.name.replace(/\s+/g, "_");
   XLSX.writeFile(
     wb,
-    `JomaJatra_${safeName}_Statement_${meta.fileDate}.xlsx`,
+    `${filePrefix}_${safeName}_Statement_${meta.fileDate}.xlsx`,
   );
 }
 
@@ -1029,10 +1080,13 @@ export function exportMemberAuditExcel(
 export async function exportMemberAuditPdf(
   member: IMember,
   entries: IMemberAuditTrailEntry[],
+  brand?: ExportBrandConfig,
 ) {
+  const resolvedBrand = resolveExportBrand(brand);
+  const filePrefix = makeFilePrefix(resolvedBrand.siteName);
   const [, logoDataUrl] = await Promise.all([
     waitForDocumentFonts(),
-    loadBrandLogoDataUrl(),
+    loadBrandLogoDataUrl(resolvedBrand.iconLogoUrl),
   ]);
 
   const meta = getExportTimeMeta();
@@ -1048,6 +1102,8 @@ export async function exportMemberAuditPdf(
     marginX,
     pageWidth,
     logoDataUrl,
+    brandName: resolvedBrand.siteName,
+    brandTagline: resolvedBrand.tagline,
     documentTitle: "MEMBER STATEMENT",
     metaLine: `Member ID: ${member.id ? member.id.slice(-8).toUpperCase() : "—"}`,
     timestampText: meta.timestampText,
@@ -1240,7 +1296,15 @@ export async function exportMemberAuditPdf(
     y += rowHeight;
   }
 
-  drawRunningFooters(doc, drawText, marginX, pageWidth, 812, meta.timestampText);
+  drawRunningFooters(
+    doc,
+    drawText,
+    marginX,
+    pageWidth,
+    812,
+    meta.timestampText,
+    resolvedBrand.siteName,
+  );
   const safeName = member.name.replace(/\s+/g, "_");
-  doc.save(`JomaJatra_${safeName}_Statement_${meta.fileDate}.pdf`);
+  doc.save(`${filePrefix}_${safeName}_Statement_${meta.fileDate}.pdf`);
 }
