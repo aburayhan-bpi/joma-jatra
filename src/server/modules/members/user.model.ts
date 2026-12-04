@@ -172,6 +172,7 @@ const userSchema = new Schema<IUserDocument>(
 );
 
 userSchema.index({ role: 1, status: 1, isDeleted: 1 });
+userSchema.index({ status: 1, isDeleted: 1, joinedAt: 1 });
 userSchema.index({ joinedAt: 1 });
 
 // Hash password automatically before saving when modified

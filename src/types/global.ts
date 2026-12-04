@@ -1142,3 +1142,23 @@ export interface IAutoNotificationRule {
 
 export type IAutoNotificationRulesResponse =
   IBaseResponse<IAutoNotificationRule[]>;
+
+export interface ISiteConfig {
+  siteName: string;
+  shortName: string;
+  tagline: string;
+  headerSubtitle: string;
+  logoUrl: string;
+  iconLogoUrl: string;
+  supportEmail: string;
+  earlyBirdCutoffDay: number;
+  quickDepositAmounts: number[];
+  announcementEnabled: boolean;
+  announcementTone: "INFO" | "WARNING" | "URGENT";
+  announcementText: string;
+  auditFreezeEnabled: boolean;
+  auditFreezeReason: string;
+}
+
+export type ISiteConfigResponse = IBaseResponse<ISiteConfig>;
+export type IUpdateSiteConfigPayload = Partial<ISiteConfig>;

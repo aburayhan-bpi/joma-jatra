@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 import PassViewToggleBtn from "@/components/shared/PassViewToggleBtn";
-import { WEBSITE_DETAILS } from "@/lib/constants";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
 import { useLoginMutation } from "@/redux/api/auth/authApi";
 import { useLazyGetMeQuery } from "@/redux/api/getMe/getMeApi";
 import { setTokens, setUser } from "@/redux/features/user/authSlice";
@@ -26,6 +26,7 @@ type LoginFormData = z.infer<typeof loginSchema>;
 export default function LoginForm() {
   const dispatch = useAppDispatch();
   const router = useRouter();
+  const { siteConfig } = useSiteConfig();
 
   const [login, { isLoading: isLoginLoading }] = useLoginMutation();
   const [triggerGetMe] = useLazyGetMeQuery();
@@ -79,7 +80,7 @@ export default function LoginForm() {
           Welcome Back
         </h1>
         <p className="text-muted-foreground text-sm">
-          Sign in to your {WEBSITE_DETAILS.SITE_NAME} dashboard
+          Sign in to your {siteConfig.siteName} dashboard
         </p>
       </div>
 

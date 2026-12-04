@@ -288,15 +288,21 @@ export interface MemberHabitMetrics {
 /**
  * Pure helper to calculate a member's consecutive monthly deposit streak
  * (spanning across years cleanly) and current-month Early Bird status (paid before
- * the month or within days 1-5 BDT).
+ * the month or within days 1..earlyBirdCutoffDay BDT).
  */
 export function computeMemberHabitMetrics(params: {
   approvedMonths: Iterable<string>;
   currentMonth: string;
   earliestCurrentMonthDepositDate?: Date | null;
+  earlyBirdCutoffDay?: number;
 }): MemberHabitMetrics {
   const monthSet = new Set(params.approvedMonths);
   const hasDepositedCurrentMonth = monthSet.has(params.currentMonth);
+  const rawCutoff = Number(params.earlyBirdCutoffDay ?? 5);
+  const cutoffDay =
+    Number.isInteger(rawCutoff) && rawCutoff >= 1 && rawCutoff <= 15
+      ? rawCutoff
+      : 5;
 
   // Grace period: if the current month is still ongoing without a deposit yet,
   // preserve streak continuity from the prior month until the month closes.
@@ -321,7 +327,7 @@ export function computeMemberHabitMetrics(params: {
       isEarlyBird =
         depositCalendarMonth < params.currentMonth ||
         (depositCalendarMonth === params.currentMonth &&
-          getDhakaDayOfMonth(earliest) <= 5);
+          getDhakaDayOfMonth(earliest) <= cutoffDay);
     }
   }
 

@@ -143,6 +143,7 @@ const depositReturnSchema = new Schema<IDepositReturnDocument>(
 
 depositReturnSchema.index({ memberId: 1, status: 1, isDeleted: 1 });
 depositReturnSchema.index({ paymentAccountId: 1, status: 1, isDeleted: 1 });
+depositReturnSchema.index({ isDeleted: 1, status: 1, returnDate: -1 });
 depositReturnSchema.index({ returnDate: -1 });
 
 // Refresh cached Mongoose model during Next.js dev hot-reload if schema constraints or fields changed

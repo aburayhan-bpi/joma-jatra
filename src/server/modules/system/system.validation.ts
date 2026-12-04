@@ -1,3 +1,5 @@
+import { isSafeBrandImageUrl } from "@/lib/site-config";
+import { ANNOUNCEMENT_TONES } from "@/types/backend";
 import { z } from "zod";
 
 export const updateBackupPolicySchema = z.object({
@@ -106,6 +108,50 @@ export const executeRestoreSchema = z
         code: z.ZodIssueCode.custom,
         path: ["backupId"],
         message: "Please select a saved snapshot to restore",
+      });
+    }
+  });
+
+const brandImageUrlSchema = z
+  .string()
+  .trim()
+  .max(1000, "Image URL is too long")
+  .refine((val) => isSafeBrandImageUrl(val), {
+    message: "Please provide a valid internal path (/...) or http(s) image URL",
+  });
+
+export const updateSiteConfigSchema = z
+  .object({
+    siteName: z.string().trim().min(2, "Site name must be at least 2 characters").max(50).optional(),
+    shortName: z.string().trim().min(2, "Short name must be at least 2 characters").max(25).optional(),
+    tagline: z.string().trim().min(2, "Tagline must be at least 2 characters").max(140).optional(),
+    headerSubtitle: z.string().trim().min(2).max(60).optional(),
+    logoUrl: brandImageUrlSchema.optional(),
+    iconLogoUrl: brandImageUrlSchema.optional(),
+    supportEmail: z
+      .union([
+        z.literal(""),
+        z.string().trim().email("Please enter a valid support email"),
+      ])
+      .optional(),
+    earlyBirdCutoffDay: z.number().int().min(1).max(15).optional(),
+    quickDepositAmounts: z
+      .array(z.number().positive("Amounts must be positive").max(10000000))
+      .min(1, "Keep at least 1 quick amount preset")
+      .max(8, "Maximum 8 quick amount presets allowed")
+      .optional(),
+    announcementEnabled: z.boolean().optional(),
+    announcementTone: z.enum(ANNOUNCEMENT_TONES).optional(),
+    announcementText: z.string().trim().max(220).optional(),
+    auditFreezeEnabled: z.boolean().optional(),
+    auditFreezeReason: z.string().trim().max(200).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.announcementEnabled && !data.announcementText?.trim()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["announcementText"],
+        message: "Please enter an announcement message before enabling the banner",
       });
     }
   });

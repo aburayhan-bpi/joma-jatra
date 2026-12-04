@@ -1,7 +1,13 @@
 "use client";
 
 import StatusPill from "@/components/shared/StatusPill";
-import { SIDEBAR_ITEMS, SidebarNavItem } from "@/lib/constants";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
+import {
+  SIDEBAR_GROUPS,
+  SIDEBAR_ITEMS,
+  SidebarNavItem,
+} from "@/lib/constants";
+import { useGetDashboardSummaryQuery } from "@/redux/api/dashboard/dashboardApi";
 import { selectUser } from "@/redux/features/user/authSlice";
 import { useAppSelector } from "@/redux/hook";
 import {
@@ -31,27 +37,47 @@ interface SidebarProps {
 }
 
 const iconMap: Record<SidebarNavItem["icon"], React.ReactNode> = {
-  LayoutDashboard: <LayoutDashboard className="w-[17px] h-[17px] shrink-0" />,
-  Sheet: <Sheet className="w-[17px] h-[17px] shrink-0" />,
-  PiggyBank: <PiggyBank className="w-[17px] h-[17px] shrink-0" />,
-  HandCoins: <HandCoins className="w-[17px] h-[17px] shrink-0" />,
-  Users: <Users className="w-[17px] h-[17px] shrink-0" />,
-  Landmark: <Landmark className="w-[17px] h-[17px] shrink-0" />,
-  History: <History className="w-[17px] h-[17px] shrink-0" />,
-  BookOpen: <BookOpen className="w-[17px] h-[17px] shrink-0" />,
-  Bell: <Bell className="w-[17px] h-[17px] shrink-0" />,
-  ServerCog: <ServerCog className="w-[17px] h-[17px] shrink-0" />,
-  UserCircle: <UserCircle className="w-[17px] h-[17px] shrink-0" />,
+  LayoutDashboard: <LayoutDashboard className="w-4 h-4 shrink-0" />,
+  Sheet: <Sheet className="w-4 h-4 shrink-0" />,
+  PiggyBank: <PiggyBank className="w-4 h-4 shrink-0" />,
+  HandCoins: <HandCoins className="w-4 h-4 shrink-0" />,
+  Users: <Users className="w-4 h-4 shrink-0" />,
+  Landmark: <Landmark className="w-4 h-4 shrink-0" />,
+  History: <History className="w-4 h-4 shrink-0" />,
+  BookOpen: <BookOpen className="w-4 h-4 shrink-0" />,
+  Bell: <Bell className="w-4 h-4 shrink-0" />,
+  ServerCog: <ServerCog className="w-4 h-4 shrink-0" />,
+  UserCircle: <UserCircle className="w-4 h-4 shrink-0" />,
 };
 
 export function Sidebar({ isOpen, isCollapsed, onClose }: SidebarProps) {
   const pathname = usePathname();
   const user = useAppSelector(selectUser);
+  const { siteConfig } = useSiteConfig();
+  const isManager = user?.role === "ADMIN" || user?.role === "CASHIER";
+  // Mobile slide-over drawer always shows full labels & profile even if desktop sidebar was collapsed
+  const effectiveCollapsed = isCollapsed && !isOpen;
 
-  // Filter sidebar links by the authenticated user's role
+  // Reuse cached dashboard summary counts for subtle manager pending badges (zero extra fetch when Header is mounted)
+  const { data: summaryRes } = useGetDashboardSummaryQuery(undefined, {
+    skip: !isManager,
+  });
+
+  const pendingCounts: Record<string, number> = isManager
+    ? {
+        deposits: summaryRes?.data?.counts?.pendingDepositsCount || 0,
+        returns: summaryRes?.data?.counts?.pendingReturnsCount || 0,
+      }
+    : {};
+
+  // Filter sidebar links by the authenticated user's role, then organize by group
   const visibleItems = SIDEBAR_ITEMS.filter((item) =>
     user?.role ? item.roles.includes(user.role) : true,
   );
+  const groupedSections = SIDEBAR_GROUPS.map((group) => ({
+    ...group,
+    items: visibleItems.filter((item) => item.group === group.id),
+  })).filter((section) => section.items.length > 0);
 
   const isNavItemActive = (href: string) => {
     if (href === "/dashboard") return pathname === "/dashboard";
@@ -70,36 +96,38 @@ export function Sidebar({ isOpen, isCollapsed, onClose }: SidebarProps) {
       )}
 
       <aside
-        className={`fixed left-0 top-0 h-screen h-dvh bg-sidebar border-r border-sidebar-border transition-all duration-200 z-40 lg:relative lg:z-0 ${
-          isOpen ? "w-60" : "-translate-x-full lg:translate-x-0"
-        } ${isCollapsed ? "lg:w-[72px]" : "lg:w-60"}`}
+        className={`fixed left-0 top-0 h-screen h-dvh bg-sidebar border-r border-sidebar-border transition-all duration-200 z-40 lg:sticky lg:top-0 lg:z-0 lg:shrink-0 ${
+          isOpen ? "w-56" : "-translate-x-full lg:translate-x-0"
+        } ${effectiveCollapsed ? "lg:w-[68px]" : "lg:w-56"}`}
       >
         <div className="flex flex-col h-full">
           {/* Brand Logo Header */}
-          <div className="h-16 flex items-center justify-between px-4 border-b border-sidebar-border">
+          <div className="h-16 flex items-center justify-between px-3.5 border-b border-sidebar-border shrink-0">
             <Link
               href="/dashboard"
               className={`flex items-center cursor-pointer ${
-                isCollapsed ? "lg:justify-center lg:w-full" : ""
+                effectiveCollapsed ? "lg:justify-center lg:w-full" : ""
               }`}
             >
-              {isCollapsed ? (
+              {effectiveCollapsed ? (
                 <Image
-                  src="/joma-jatra-icononly.png"
-                  alt="JomaJatra"
-                  width={36}
-                  height={36}
+                  src={siteConfig.iconLogoUrl}
+                  alt={siteConfig.shortName}
+                  width={34}
+                  height={34}
                   draggable={false}
-                  className="h-9 w-9 object-contain"
+                  unoptimized={siteConfig.iconLogoUrl.startsWith("http")}
+                  className="h-8 w-8 object-contain"
                 />
               ) : (
                 <Image
-                  src="/joma-jatra.png"
-                  alt="JomaJatra"
-                  width={132}
-                  height={42}
+                  src={siteConfig.logoUrl}
+                  alt={siteConfig.siteName}
+                  width={126}
+                  height={40}
                   draggable={false}
-                  className="h-9 w-auto object-contain"
+                  unoptimized={siteConfig.logoUrl.startsWith("http")}
+                  className="h-8 w-auto object-contain"
                 />
               )}
             </Link>
@@ -114,33 +142,95 @@ export function Sidebar({ isOpen, isCollapsed, onClose }: SidebarProps) {
             </button>
           </div>
 
-          {/* Primary Navigation Links */}
-          <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-0.5">
-            {visibleItems.map((item) => {
-              const active = isNavItemActive(item.href);
-              return (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  onClick={onClose}
-                  title={isCollapsed ? item.label : undefined}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded text-[13px] font-medium transition-colors cursor-pointer ${
-                    active
-                      ? "bg-sidebar-primary text-sidebar-primary-foreground"
-                      : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                  } ${isCollapsed ? "lg:justify-center lg:px-2" : ""}`}
-                >
-                  {iconMap[item.icon]}
-                  {!isCollapsed && <span className="truncate">{item.label}</span>}
-                </Link>
-              );
-            })}
+          {/* Grouped Navigation Links */}
+          <nav
+            aria-label="Sidebar navigation"
+            className="flex-1 overflow-y-auto px-2 py-2.5"
+          >
+            {groupedSections.map((section, sectionIndex) => (
+              <div
+                key={section.id}
+                className={sectionIndex > 0 ? "mt-2.5" : undefined}
+              >
+                {sectionIndex > 0 && effectiveCollapsed && (
+                  <div
+                    className="hidden lg:block mx-2 mb-1.5 border-t border-sidebar-border/80"
+                    aria-hidden="true"
+                  />
+                )}
+
+                {!effectiveCollapsed && (
+                  <p className="px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] leading-tight text-muted-foreground/80 select-none">
+                    {section.label}
+                  </p>
+                )}
+
+                <div className="space-y-0.5">
+                  {section.items.map((item) => {
+                    const active = isNavItemActive(item.href);
+                    const pendingCount = pendingCounts[item.id] || 0;
+                    const badgeLabel =
+                      pendingCount > 99 ? "99+" : String(pendingCount);
+                    const collapsedTitle =
+                      pendingCount > 0
+                        ? `${item.label} (${pendingCount} pending)`
+                        : item.label;
+
+                    return (
+                      <Link
+                        key={item.id}
+                        href={item.href}
+                        onClick={onClose}
+                        title={effectiveCollapsed ? collapsedTitle : undefined}
+                        className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded text-[13px] leading-5 font-medium transition-colors cursor-pointer ${
+                          active
+                            ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                            : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                        } ${effectiveCollapsed ? "lg:justify-center lg:px-2" : ""}`}
+                      >
+                        <span className="relative inline-flex items-center justify-center shrink-0">
+                          {iconMap[item.icon]}
+                          {effectiveCollapsed && pendingCount > 0 && (
+                            <span
+                              className="hidden lg:block absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-sidebar"
+                              aria-label={`${pendingCount} pending`}
+                            />
+                          )}
+                        </span>
+
+                        {!effectiveCollapsed && (
+                          <span className="truncate flex-1">{item.label}</span>
+                        )}
+
+                        {!effectiveCollapsed && pendingCount > 0 && (
+                          <span
+                            className={`ml-auto min-w-[20px] h-[18px] px-1.5 rounded-full text-[10px] font-semibold tabular-nums inline-flex items-center justify-center shrink-0 ${
+                              active
+                                ? "bg-white/20 text-sidebar-primary-foreground border border-white/25"
+                                : "bg-amber-100 text-amber-800 border border-amber-200/80"
+                            }`}
+                            aria-label={`${pendingCount} pending`}
+                          >
+                            {badgeLabel}
+                          </span>
+                        )}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </nav>
 
-          {/* Compact Role Indicator + Logout */}
-          <div className="p-2.5 border-t border-sidebar-border space-y-2">
-            {!isCollapsed && user && (
-              <div className="px-2.5 py-2 rounded bg-background border border-border flex items-center justify-between gap-2">
+          {/* Clickable Profile Card + Logout */}
+          <div className="p-2 border-t border-sidebar-border space-y-1.5 shrink-0">
+            {!effectiveCollapsed && user && (
+              <Link
+                href="/dashboard/profile"
+                onClick={onClose}
+                title="Open My Profile"
+                className="px-2.5 py-1.5 rounded bg-background border border-border hover:border-primary/35 hover:bg-muted/40 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+              >
                 <div className="min-w-0">
                   <p
                     className="text-xs font-medium text-foreground truncate"
@@ -156,9 +246,9 @@ export function Sidebar({ isOpen, isCollapsed, onClose }: SidebarProps) {
                   </p>
                 </div>
                 <StatusPill status={user.role} />
-              </div>
+              </Link>
             )}
-            <LogoutButton isCollapsed={isCollapsed} />
+            <LogoutButton isCollapsed={effectiveCollapsed} />
           </div>
         </div>
       </aside>

@@ -4,12 +4,13 @@ import { Header } from "@/components/dashboard/header";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import InlineLoader from "@/components/shared/InlineLoader";
 import useAuth from "@/hooks/useAuth";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
 import baseApi from "@/redux/api/baseApi";
 import { useGetMeQuery } from "@/redux/api/getMe/getMeApi";
 import { logout, setUser } from "@/redux/features/user/authSlice";
 import { useAppDispatch } from "@/redux/hook";
 import Cookies from "js-cookie";
-import { AlertTriangle, WifiOff } from "lucide-react";
+import { AlertTriangle, Lock, Megaphone, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
@@ -26,6 +27,7 @@ export default function DashboardLayout({
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { siteConfig } = useSiteConfig();
 
   // Sync live user profile & role from backend on mount
   const {
@@ -80,16 +82,26 @@ export default function DashboardLayout({
   const showTempPasswordBanner =
     Boolean(meRes?.data?.mustChangePassword) &&
     pathname !== "/dashboard/profile";
+  const isAdminUser = meRes?.data?.role === "ADMIN";
+  const showAnnouncementBanner =
+    siteConfig.announcementEnabled &&
+    Boolean(siteConfig.announcementText.trim());
+  const announcementToneClass =
+    siteConfig.announcementTone === "URGENT"
+      ? "border-rose-200 bg-rose-50 text-rose-950"
+      : siteConfig.announcementTone === "WARNING"
+        ? "border-amber-200 bg-amber-50 text-amber-950"
+        : "border-[#cce3d8] bg-[#eef7f2] text-[#04503b]";
 
   return (
-    <div className="flex min-h-screen min-h-dvh lg:h-screen lg:h-dvh lg:overflow-hidden bg-dashboard-bg">
+    <div className="flex min-h-screen min-h-dvh bg-dashboard-bg">
       <Sidebar
         isOpen={sidebarOpen}
         isCollapsed={sidebarCollapsed}
         onClose={() => setSidebarOpen(false)}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 overflow-x-clip lg:overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 overflow-x-clip">
         <Header
           onMenuClick={() => setSidebarOpen(!sidebarOpen)}
           sidebarOpen={sidebarOpen}
@@ -97,7 +109,7 @@ export default function DashboardLayout({
           onCollapseToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
         />
 
-        <main className="flex-1 lg:overflow-y-auto">
+        <main className="flex-1">
           <div className="w-full p-4 sm:p-5 lg:p-6">
             {isTransientError && (
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-xs text-foreground">
@@ -132,6 +144,43 @@ export default function DashboardLayout({
                 >
                   Change Password →
                 </Link>
+              </div>
+            )}
+            {siteConfig.auditFreezeEnabled && (
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-950">
+                <div className="flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>
+                    <strong className="font-semibold">Audit Freeze Active:</strong>{" "}
+                    {siteConfig.auditFreezeReason}
+                  </span>
+                </div>
+                {isAdminUser && (
+                  <Link
+                    href="/dashboard/system?tab=site-config"
+                    className="font-semibold text-amber-900 underline hover:text-amber-700 cursor-pointer shrink-0"
+                  >
+                    Manage in Site Config →
+                  </Link>
+                )}
+              </div>
+            )}
+            {showAnnouncementBanner && (
+              <div
+                className={`mb-4 flex flex-wrap items-center justify-between gap-2.5 rounded-md border px-4 py-2.5 text-xs ${announcementToneClass}`}
+              >
+                <div className="flex items-center gap-2">
+                  <Megaphone className="w-4 h-4 shrink-0" />
+                  <span>{siteConfig.announcementText}</span>
+                </div>
+                {isAdminUser && (
+                  <Link
+                    href="/dashboard/system?tab=site-config"
+                    className="font-semibold underline hover:opacity-80 cursor-pointer shrink-0"
+                  >
+                    Edit Notice
+                  </Link>
+                )}
               </div>
             )}
             {children}

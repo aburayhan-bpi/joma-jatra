@@ -129,8 +129,10 @@ const depositSchema = new Schema<IDepositDocument>(
 );
 
 depositSchema.index({ memberId: 1, status: 1, isDeleted: 1 });
+depositSchema.index({ memberId: 1, month: 1, status: 1, isDeleted: 1 });
 depositSchema.index({ month: 1, status: 1, isDeleted: 1 });
 depositSchema.index({ paymentAccountId: 1, status: 1, isDeleted: 1 });
+depositSchema.index({ isDeleted: 1, status: 1, depositDate: -1 });
 depositSchema.index({ trxId: 1 }, { sparse: true });
 depositSchema.index({ depositDate: -1 });
 

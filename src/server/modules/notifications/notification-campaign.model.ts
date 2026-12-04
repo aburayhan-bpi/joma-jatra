@@ -135,6 +135,7 @@ const notificationCampaignSchema = new Schema<INotificationCampaignDocument>(
   },
 );
 
+notificationCampaignSchema.index({ isDeleted: 1, lastSentAt: -1 });
 notificationCampaignSchema.index({ "recipients.userId": 1, isDeleted: 1, lastSentAt: -1 });
 
 export const NotificationCampaignModel: Model<INotificationCampaignDocument> =

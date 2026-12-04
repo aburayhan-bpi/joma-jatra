@@ -182,3 +182,10 @@ export const AUTO_NOTIFICATION_EVENT_KEYS = [
 ] as const;
 export type AutoNotificationEventKey =
   (typeof AUTO_NOTIFICATION_EVENT_KEYS)[number];
+
+/* ==========================================================================
+   SITE CONFIGURATION MODULE
+   ========================================================================== */
+
+export const ANNOUNCEMENT_TONES = ["INFO", "WARNING", "URGENT"] as const;
+export type AnnouncementTone = (typeof ANNOUNCEMENT_TONES)[number];

@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import useAuth from "@/hooks/useAuth";
 import { useLogout } from "@/hooks/useLogout";
 import { useScrollToSection } from "@/hooks/useScrollToSection";
-import { NAV_LINKS, WEBSITE_DETAILS } from "@/lib/constants";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
+import { NAV_LINKS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import { useGetMeQuery } from "@/redux/api/getMe/getMeApi";
 import { LayoutDashboard, LogOut, Menu, X } from "lucide-react";
@@ -24,6 +25,7 @@ const Navbar = () => {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const isAuthenticated = useAuth();
+  const { siteConfig } = useSiteConfig();
   const { data: userData } = useGetMeQuery(undefined, {
     skip: !isAuthenticated,
   });
@@ -151,10 +153,11 @@ const Navbar = () => {
           >
             <Image
               draggable={false}
-              src="/joma-jatra.png"
-              alt={WEBSITE_DETAILS.SITE_NAME}
+              src={siteConfig.logoUrl}
+              alt={siteConfig.siteName}
               width={140}
               height={48}
+              unoptimized={siteConfig.logoUrl.startsWith("http")}
               className="h-11 w-auto object-contain"
             />
           </Link>
@@ -272,10 +275,11 @@ const Navbar = () => {
             >
               <Image
                 draggable={false}
-                src="/joma-jatra.png"
-                alt={WEBSITE_DETAILS.SITE_NAME}
+                src={siteConfig.logoUrl}
+                alt={siteConfig.siteName}
                 width={130}
                 height={44}
+                unoptimized={siteConfig.logoUrl.startsWith("http")}
                 className="h-10 w-auto object-contain"
               />
             </Link>
@@ -373,7 +377,7 @@ const Navbar = () => {
 
                 <div className="mt-4 flex flex-col items-center gap-1">
                   <p className="text-xs text-muted-foreground font-bold uppercase tracking-[0.2em]">
-                    © 2026 {WEBSITE_DETAILS.SITE_NAME}
+                    © {new Date().getFullYear()} {siteConfig.siteName}
                   </p>
                 </div>
               </div>

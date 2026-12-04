@@ -6,12 +6,14 @@ import {
   IExportSystemBackupResponse,
   IPreviewRestorePayload,
   IPreviewRestoreResponse,
+  ISiteConfigResponse,
   ISoftDeleteResponse,
   ISystemBackupResponse,
   ISystemBackupsQuery,
   ISystemBackupsResponse,
   ISystemOverviewResponse,
   ISystemPolicyResponse,
+  IUpdateSiteConfigPayload,
   IUpdateSystemPolicyPayload,
 } from "@/types/global";
 import baseApi from "../baseApi";
@@ -112,6 +114,28 @@ const systemApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["System", "ActivityLogs"],
     }),
+    getSiteConfig: builder.query<ISiteConfigResponse, void>({
+      query: () => "/site-config",
+      providesTags: ["SiteConfig"],
+    }),
+    updateSiteConfig: builder.mutation<
+      ISiteConfigResponse,
+      IUpdateSiteConfigPayload
+    >({
+      query: (body) => ({
+        url: "/admin/system/site-config",
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: ["SiteConfig", "Dashboard", "ActivityLogs"],
+    }),
+    resetSiteConfig: builder.mutation<ISiteConfigResponse, void>({
+      query: () => ({
+        url: "/admin/system/site-config/reset",
+        method: "POST",
+      }),
+      invalidatesTags: ["SiteConfig", "Dashboard", "ActivityLogs"],
+    }),
   }),
 });
 
@@ -125,4 +149,7 @@ export const {
   useExecuteSystemRestoreMutation,
   useDeleteSystemBackupMutation,
   useRestoreSystemBackupRecordMutation,
+  useGetSiteConfigQuery,
+  useUpdateSiteConfigMutation,
+  useResetSiteConfigMutation,
 } = systemApi;

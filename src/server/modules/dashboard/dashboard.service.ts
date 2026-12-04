@@ -1,3 +1,4 @@
+import { normalizeSiteConfig } from "@/lib/site-config";
 import { AuthUser } from "../../core/auth-guard";
 import { connectDB } from "../../core/db";
 import {
@@ -123,7 +124,9 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
       .select("depositDate")
       .lean(),
     SystemSettingsModel.findOne({ key: "backup_policy" })
-      .select("groupMissionTitle groupMissionTargetAmount groupMissionDeadline")
+      .select(
+        "groupMissionTitle groupMissionTargetAmount groupMissionDeadline siteConfig",
+      )
       .lean(),
   ]);
 
@@ -185,10 +188,12 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
     netBalance: myBalance.netBalance,
     personalMonthlyGoal,
   });
+  const siteConfig = normalizeSiteConfig(settingsDoc?.siteConfig);
   const habitMetrics = computeMemberHabitMetrics({
     approvedMonths: myApprovedMonths as string[],
     currentMonth,
     earliestCurrentMonthDepositDate: myEarliestCurrentDeposit?.depositDate,
+    earlyBirdCutoffDay: siteConfig.earlyBirdCutoffDay,
   });
   const groupMission = buildGroupMissionSummary(
     settingsDoc,
@@ -247,7 +252,7 @@ export async function getMonthlyMatrix(params?: {
     ? {}
     : { status: "ACTIVE", isDeleted: false };
 
-  const [targets, monthlyDepositsAgg, users] = await Promise.all([
+  const [targets, monthlyDepositsAgg, users, settingsDoc] = await Promise.all([
     MonthlyTargetModel.find(targetFilter).sort({ month: 1 }).lean(),
     DepositModel.aggregate<{
       _id: { memberId: string; month: string };
@@ -264,7 +269,13 @@ export async function getMonthlyMatrix(params?: {
       },
     ]),
     UserModel.find(userFilter).sort({ joinedAt: 1, createdAt: 1 }).lean(),
+    SystemSettingsModel.findOne({ key: "backup_policy" })
+      .select("siteConfig.earlyBirdCutoffDay")
+      .lean(),
   ]);
+  const earlyBirdCutoffDay = normalizeSiteConfig(
+    settingsDoc?.siteConfig,
+  ).earlyBirdCutoffDay;
 
   const monthSet = new Set<string>();
   const currentMonth = formatYearMonth(new Date());
@@ -381,6 +392,7 @@ export async function getMonthlyMatrix(params?: {
       approvedMonths: memberMonthsMap.get(userId) || [],
       currentMonth,
       earliestCurrentMonthDepositDate: memberEarliestCurrentDate.get(userId),
+      earlyBirdCutoffDay,
     });
 
     const monthlyBreakdown: Record<

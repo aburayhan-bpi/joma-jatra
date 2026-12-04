@@ -5,6 +5,7 @@ import CancelSubmitButton from "@/components/shared/CancelSubmitButton";
 import CustomModal from "@/components/shared/CustomModal";
 import PayoutFeeField from "@/components/shared/PayoutFeeField";
 import ProofUploadField from "@/components/shared/ProofUploadField";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
 import { useGetPaymentAccountsQuery } from "@/redux/api/accounts/accountsApi";
 import { useGetMeQuery } from "@/redux/api/getMe/getMeApi";
 import { useGetMembersQuery } from "@/redux/api/members/membersApi";
@@ -23,6 +24,7 @@ import {
   getPaymentMethodLabel,
   toDateInputValue,
 } from "@/utils/formatMoney";
+import { Lock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -39,8 +41,10 @@ function ReturnForm({
   defaultMemberId,
 }: Omit<ReturnFormModalProps, "isOpen">) {
   const user = useAppSelector(selectCurrentUser);
+  const { siteConfig } = useSiteConfig();
   const isManager = user?.role === "ADMIN" || user?.role === "CASHIER";
   const isEditing = Boolean(editingReturn);
+  const isFrozenForNew = !isEditing && siteConfig.auditFreezeEnabled;
 
   const { data: meRes } = useGetMeQuery();
   // Include inactive/former members so Admin/Cashier can settle or edit any member's return with accurate balance
@@ -456,9 +460,17 @@ function ReturnForm({
         />
       </div>
 
+      {isFrozenForNew && (
+        <div className="flex items-start gap-2 p-2.5 rounded border border-amber-200 bg-amber-50 text-xs text-amber-950">
+          <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+          <span>{siteConfig.auditFreezeReason}</span>
+        </div>
+      )}
+
       <CancelSubmitButton
         handleCancel={onClose}
         loading={isCreating || isUpdating}
+        disabled={isFrozenForNew}
         submitText={
           isEditing
             ? "Save Changes"

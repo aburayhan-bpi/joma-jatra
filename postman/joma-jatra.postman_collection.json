@@ -3280,6 +3280,104 @@
               "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Scheduled automated backup skipped\",\n  \"data\": {\n    \"executed\": false,\n    \"reason\": \"Auto-backup is currently paused in System & Backups policy.\"\n  }\n}"
             }
           ]
+        },
+        {
+          "name": "Get Public Site Configuration",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/site-config"
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/site-config"
+              },
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Site configuration fetched successfully\",\n  \"data\": {\n    \"siteName\": \"JomaJatra\",\n    \"shortName\": \"JomaJatra\",\n    \"tagline\": \"Group Savings & Money Management Ledger\",\n    \"headerSubtitle\": \"JomaJatra Savings Ledger\",\n    \"logoUrl\": \"/joma-jatra.png\",\n    \"iconLogoUrl\": \"/joma-jatra-icononly.png\",\n    \"supportEmail\": \"support@example.com\",\n    \"earlyBirdCutoffDay\": 5,\n    \"quickDepositAmounts\": [\n      50,\n      100,\n      200,\n      500,\n      1000\n    ],\n    \"announcementEnabled\": false,\n    \"announcementTone\": \"INFO\",\n    \"announcementText\": \"\",\n    \"auditFreezeEnabled\": false,\n    \"auditFreezeReason\": \"Monthly ledger audit is in progress. New deposit & return submissions are temporarily paused.\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Update Site Configuration (Admin)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/admin/system/site-config",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"siteName\": \"Bondhu Somity\",\n  \"shortName\": \"Bondhu\",\n  \"headerSubtitle\": \"Bondhu Savings Ledger\",\n  \"earlyBirdCutoffDay\": 7,\n  \"quickDepositAmounts\": [\n    200,\n    500,\n    1000,\n    2000\n  ],\n  \"announcementEnabled\": true,\n  \"announcementTone\": \"INFO\",\n  \"announcementText\": \"Monthly closing on the 28th — please submit on time.\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "originalRequest": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/admin/system/site-config"
+              },
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Site configuration updated successfully\",\n  \"data\": {\n    \"siteName\": \"Bondhu Somity\",\n    \"shortName\": \"Bondhu\",\n    \"tagline\": \"Group Savings & Money Management Ledger\",\n    \"headerSubtitle\": \"Bondhu Savings Ledger\",\n    \"logoUrl\": \"/joma-jatra.png\",\n    \"iconLogoUrl\": \"/joma-jatra-icononly.png\",\n    \"supportEmail\": \"support@example.com\",\n    \"earlyBirdCutoffDay\": 7,\n    \"quickDepositAmounts\": [\n      200,\n      500,\n      1000,\n      2000\n    ],\n    \"announcementEnabled\": true,\n    \"announcementTone\": \"INFO\",\n    \"announcementText\": \"Monthly closing on the 28th — please submit on time.\",\n    \"auditFreezeEnabled\": false,\n    \"auditFreezeReason\": \"Monthly ledger audit is in progress. New deposit & return submissions are temporarily paused.\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "Reset Site Configuration to Defaults (Admin)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/admin/system/site-config/reset"
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "originalRequest": {
+                "method": "POST",
+                "header": [],
+                "url": "{{baseUrl}}/admin/system/site-config/reset"
+              },
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Site configuration reset to defaults\",\n  \"data\": {\n    \"siteName\": \"JomaJatra\",\n    \"shortName\": \"JomaJatra\",\n    \"tagline\": \"Group Savings & Money Management Ledger\",\n    \"headerSubtitle\": \"JomaJatra Savings Ledger\",\n    \"logoUrl\": \"/joma-jatra.png\",\n    \"iconLogoUrl\": \"/joma-jatra-icononly.png\",\n    \"supportEmail\": \"\",\n    \"earlyBirdCutoffDay\": 5,\n    \"quickDepositAmounts\": [\n      50,\n      100,\n      200,\n      500,\n      1000\n    ],\n    \"announcementEnabled\": false,\n    \"announcementTone\": \"INFO\",\n    \"announcementText\": \"\",\n    \"auditFreezeEnabled\": false,\n    \"auditFreezeReason\": \"Monthly ledger audit is in progress. New deposit & return submissions are temporarily paused.\"\n  }\n}"
+            }
+          ]
         }
       ]
     },

@@ -36,6 +36,7 @@ import { logActivity } from "../activity-logs/activity-log.service";
 import { UserModel } from "../members/user.model";
 import { dispatchAutoEventPush } from "../notifications/notification.service";
 import { PaymentAccountModel } from "../payment-accounts/payment-account.model";
+import { assertSubmissionsNotFrozen } from "../system/site-config.service";
 import { DepositReturnModel } from "./deposit-return.model";
 
 export interface ListReturnsParams {
@@ -175,6 +176,7 @@ export async function createReturn(
   requestOrigin?: string,
 ) {
   await connectDB();
+  await assertSubmissionsNotFrozen(actor.role);
 
   const canEnterForOthers = actor.role === "ADMIN" || actor.role === "CASHIER";
   const targetMemberId =
@@ -458,6 +460,9 @@ export async function updateReturn(
     throw forbidden(
       "Only your own PENDING return requests can be edited. Approved returns are locked.",
     );
+  }
+  if (actor.role === "MEMBER") {
+    await assertSubmissionsNotFrozen(actor.role);
   }
 
   if (record.status === "REJECTED") {

@@ -1,8 +1,8 @@
 import { Providers } from "@/components/providers";
 import PwaRegister from "@/components/shared/PwaRegister";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { WEBSITE_DETAILS } from "@/lib/constants";
 import ReduxProvider from "@/redux/ReduxProvider";
+import { getCachedSiteConfig } from "@/server/modules/system/site-config.service";
 import type { Metadata, Viewport } from "next";
 import {
   Hind_Siliguri,
@@ -33,29 +33,32 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jb-mono",
 });
 
-export const metadata: Metadata = {
-  title: WEBSITE_DETAILS.SITE_NAME,
-  description: WEBSITE_DETAILS.SITE_DESCRIPTION,
-  applicationName: WEBSITE_DETAILS.SITE_ONLY_NAME,
-  appleWebApp: {
-    capable: true,
-    title: WEBSITE_DETAILS.SITE_ONLY_NAME,
-    statusBarStyle: "default",
-  },
-  icons: {
-    icon: [
-      { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
-    ],
-    apple: [
-      {
-        url: "/icons/apple-touch-icon.png",
-        sizes: "180x180",
-        type: "image/png",
-      },
-    ],
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const siteConfig = await getCachedSiteConfig();
+  return {
+    title: siteConfig.siteName,
+    description: siteConfig.tagline,
+    applicationName: siteConfig.shortName,
+    appleWebApp: {
+      capable: true,
+      title: siteConfig.shortName,
+      statusBarStyle: "default",
+    },
+    icons: {
+      icon: [
+        { url: "/icons/icon-192x192.png", sizes: "192x192", type: "image/png" },
+        { url: "/icons/icon-512x512.png", sizes: "512x512", type: "image/png" },
+      ],
+      apple: [
+        {
+          url: "/icons/apple-touch-icon.png",
+          sizes: "180x180",
+          type: "image/png",
+        },
+      ],
+    },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: "#046c4e",

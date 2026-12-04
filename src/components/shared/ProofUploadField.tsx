@@ -12,6 +12,9 @@ interface ProofUploadFieldProps {
   onChange: (url: string) => void;
   label?: string;
   folder?: string;
+  attachedText?: string;
+  uploadPromptText?: string;
+  successMessage?: string;
 }
 
 function isRenderableProofUrl(raw: string): boolean {
@@ -39,6 +42,9 @@ export default function ProofUploadField({
   onChange,
   label = "Proof Screenshot (Optional)",
   folder = "joma-jatra/proofs",
+  attachedText = "Proof attached",
+  uploadPromptText = "Click to upload screenshot (JPG, PNG, WEBP — max 5MB)",
+  successMessage = "Proof image uploaded",
 }: ProofUploadFieldProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadProof, { isLoading }] = useUploadProofMutation();
@@ -55,7 +61,7 @@ export default function ProofUploadField({
       const res = await uploadProof(formData).unwrap();
       if (res.data?.url) {
         onChange(res.data.url);
-        toast.success("Proof image uploaded");
+        toast.success(successMessage);
       }
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to upload proof image"));
@@ -88,7 +94,7 @@ export default function ProofUploadField({
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-foreground truncate">
-              Proof attached
+              {attachedText}
             </p>
             <p
               className="text-[11px] text-muted-foreground truncate"
@@ -121,7 +127,7 @@ export default function ProofUploadField({
           ) : (
             <>
               <ImagePlus className="w-4 h-4 text-primary" />
-              Click to upload screenshot (JPG, PNG, WEBP — max 5MB)
+              {uploadPromptText}
             </>
           )}
         </button>

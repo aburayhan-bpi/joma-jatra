@@ -14,10 +14,12 @@ import {
   decodeRawBackupContent,
   parseAndValidateBackupEnvelope,
 } from "../modules/system/backup-codec";
+import { normalizeSiteConfig } from "../../lib/site-config";
 import {
   executeRestoreSchema,
   exportSystemBackupSchema,
   updateBackupPolicySchema,
+  updateSiteConfigSchema,
 } from "../modules/system/system.validation";
 import { upsertMonthlyTargetSchema } from "../modules/monthly-targets/monthly-target.validation";
 import { updatePaymentAccountSchema } from "../modules/payment-accounts/payment-account.validation";
@@ -1204,5 +1206,62 @@ describe("Domain Zod Validations", () => {
     expect(customEmail.html).toContain(
       "https://joma-jatra.vercel.app/dashboard/deposits?action=new",
     );
+  });
+
+  it("validates site configuration rules, safe fallbacks, and dynamic Early Bird cutoff", () => {
+    expect(
+      updateSiteConfigSchema.safeParse({
+        siteName: "Bondhu Somity",
+        logoUrl: "https://res.cloudinary.com/demo/image/upload/v1/logo.png",
+        earlyBirdCutoffDay: 10,
+        quickDepositAmounts: [500, 1000, 2000],
+        announcementEnabled: true,
+        announcementTone: "WARNING",
+        announcementText: "Submit monthly deposits by 10th.",
+      }).success,
+    ).toBe(true);
+
+    // Rejects javascript: XSS brand logo URLs and empty enabled announcements
+    expect(
+      updateSiteConfigSchema.safeParse({
+        logoUrl: "javascript:alert(1)",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      updateSiteConfigSchema.safeParse({
+        announcementEnabled: true,
+        announcementText: "   ",
+      }).success,
+    ).toBe(false);
+
+    // Falls back safely when persisted fields are empty or invalid
+    const normalized = normalizeSiteConfig({
+      siteName: "   ",
+      logoUrl: "javascript:alert(1)",
+      earlyBirdCutoffDay: 99,
+      quickDepositAmounts: [200, -5, 200, 500],
+    });
+    expect(normalized.siteName).toBe("JomaJatra");
+    expect(normalized.logoUrl).toBe("/joma-jatra.png");
+    expect(normalized.earlyBirdCutoffDay).toBe(5);
+    expect(normalized.quickDepositAmounts).toEqual([200, 500]);
+
+    // Enforces configured Early Bird cutoff day
+    const cutoffTest = computeMemberHabitMetrics({
+      approvedMonths: ["2026-12"],
+      currentMonth: "2026-12",
+      earliestCurrentMonthDepositDate: new Date("2026-12-08T10:00:00Z"),
+      earlyBirdCutoffDay: 10,
+    });
+    expect(cutoffTest.isEarlyBird).toBe(true);
+
+    const strictCutoff = computeMemberHabitMetrics({
+      approvedMonths: ["2026-12"],
+      currentMonth: "2026-12",
+      earliestCurrentMonthDepositDate: new Date("2026-12-08T10:00:00Z"),
+      earlyBirdCutoffDay: 5,
+    });
+    expect(strictCutoff.isEarlyBird).toBe(false);
   });
 });

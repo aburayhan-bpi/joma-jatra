@@ -2,6 +2,7 @@
 
 import StatusPill from "@/components/shared/StatusPill";
 import { useLogout } from "@/hooks/useLogout";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
 import { cn } from "@/lib/utils";
 import { useGetDashboardSummaryQuery } from "@/redux/api/dashboard/dashboardApi";
 import { selectUser } from "@/redux/features/user/authSlice";
@@ -32,6 +33,7 @@ export function Header({
 }: HeaderProps) {
   const user = useAppSelector(selectUser);
   const { handleLogout } = useLogout();
+  const { siteConfig } = useSiteConfig();
   const { data: summaryRes } = useGetDashboardSummaryQuery();
 
   const [showDropdown, setShowDropdown] = useState(false);
@@ -129,7 +131,7 @@ export function Header({
 
         <div className="hidden sm:block">
           <p className="text-xs font-medium text-muted-foreground">
-            JomaJatra Savings Ledger
+            {siteConfig.headerSubtitle}
           </p>
         </div>
       </div>
@@ -142,7 +144,7 @@ export function Header({
             type="button"
             onClick={handleInstallApp}
             className="inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
-            title="Install JomaJatra on your device"
+            title={`Install ${siteConfig.shortName} on your device`}
           >
             <Download className="w-3.5 h-3.5 text-primary" />
             <span className="hidden sm:inline">Install App</span>

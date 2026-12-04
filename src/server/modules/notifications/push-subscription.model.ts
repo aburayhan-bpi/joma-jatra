@@ -73,6 +73,8 @@ const pushSubscriptionSchema = new Schema<IPushSubscriptionDocument>(
   },
 );
 
+pushSubscriptionSchema.index({ userId: 1, isActive: 1 });
+
 export const PushSubscriptionModel: Model<IPushSubscriptionDocument> =
   mongoose.models.PushSubscription ||
   mongoose.model<IPushSubscriptionDocument>(

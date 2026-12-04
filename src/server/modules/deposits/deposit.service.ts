@@ -36,6 +36,7 @@ import { UserModel } from "../members/user.model";
 import { dispatchAutoEventPush } from "../notifications/notification.service";
 import { PaymentAccountModel } from "../payment-accounts/payment-account.model";
 import { DepositReturnModel } from "../returns/deposit-return.model";
+import { assertSubmissionsNotFrozen } from "../system/site-config.service";
 import { DepositModel } from "./deposit.model";
 
 export interface ListDepositsParams {
@@ -177,6 +178,7 @@ export async function createDeposit(
   requestOrigin?: string,
 ) {
   await connectDB();
+  await assertSubmissionsNotFrozen(actor.role);
 
   const canEnterForOthers = actor.role === "ADMIN" || actor.role === "CASHIER";
   const targetMemberId =
@@ -359,6 +361,9 @@ export async function updateDeposit(
       throw forbidden(
         "Only your own PENDING deposit requests can be edited. Approved records are locked.",
       );
+    }
+    if (actor.role === "MEMBER") {
+      await assertSubmissionsNotFrozen(actor.role);
     }
   }
 

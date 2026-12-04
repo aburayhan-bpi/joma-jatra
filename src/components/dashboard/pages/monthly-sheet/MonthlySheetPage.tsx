@@ -8,6 +8,7 @@ import LedgerStatCard from "@/components/shared/LedgerStatCard";
 import PageHeader from "@/components/shared/PageHeader";
 import StatusPill from "@/components/shared/StatusPill";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
 import { useGetMonthlyMatrixQuery } from "@/redux/api/dashboard/dashboardApi";
 import { selectCurrentUser } from "@/redux/features/user/authSlice";
 import { useAppSelector } from "@/redux/hooks";
@@ -59,6 +60,7 @@ function formatCompactMonth(yearMonth: string, isSingleYear: boolean): string {
  */
 export default function MonthlySheetPage() {
   const user = useAppSelector(selectCurrentUser);
+  const { siteConfig } = useSiteConfig();
   const canEditTarget = user?.role === "ADMIN" || user?.role === "CASHIER";
 
   const currentYearMonth = getCurrentYearMonth();
@@ -509,7 +511,7 @@ export default function MonthlySheetPage() {
                               )}
                               {row.isEarlyBird && (
                                 <span
-                                  title="Early Bird: deposited within the 1st–5th of this month"
+                                  title={`Early Bird: deposited on or before day ${siteConfig.earlyBirdCutoffDay} of this month`}
                                   className="inline-flex items-center justify-center h-4 px-1.5 rounded-full bg-[#e9f4ef] border border-[#b9dacb] text-[#046c4e] text-[10px] font-semibold leading-none"
                                 >
                                   <Zap className="w-2.5 h-2.5 shrink-0" />

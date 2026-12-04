@@ -1,15 +1,16 @@
+import { getCachedSiteConfig } from "@/server/modules/system/site-config.service";
 import type { MetadataRoute } from "next";
 
 /**
  * Web App Manifest (/manifest.webmanifest)
  * Enables native-like "Add to Home Screen" installation on Android, iOS, and Desktop browsers.
  */
-export default function manifest(): MetadataRoute.Manifest {
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const siteConfig = await getCachedSiteConfig();
   return {
-    name: "JomaJatra — Group Savings Ledger",
-    short_name: "JomaJatra",
-    description:
-      "Transparent friend-group savings ledger for deposits, returns, account tracking, and monthly goals.",
+    name: `${siteConfig.siteName} — ${siteConfig.tagline}`,
+    short_name: siteConfig.shortName,
+    description: siteConfig.tagline,
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",

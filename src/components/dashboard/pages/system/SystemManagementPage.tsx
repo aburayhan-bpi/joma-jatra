@@ -40,6 +40,7 @@ import {
   RefreshCw,
   RotateCcw,
   SearchX,
+  Settings2,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -51,6 +52,7 @@ import ResetTestDataModal from "../overview/ResetTestDataModal";
 import CreateSnapshotModal from "./CreateSnapshotModal";
 import ExportBackupModal from "./ExportBackupModal";
 import RestoreBackupModal from "./RestoreBackupModal";
+import SiteConfigTab from "./SiteConfigTab";
 import SystemGuideModal from "./SystemGuideModal";
 
 function formatBytes(bytes: number | null | undefined): string {
@@ -73,6 +75,9 @@ export default function SystemManagementPage() {
   const searchParams = useSearchParams();
   const setParams = useSetParamsForPagination();
 
+  const rawTab = searchParams.get("tab");
+  const activeTab: "backups" | "site-config" =
+    rawTab === "site-config" ? "site-config" : "backups";
   const page = Number(searchParams.get("page") || "1");
   const search = searchParams.get("search") || "";
   const trigger = (searchParams.get("trigger") || "") as BackupTrigger | "";
@@ -148,7 +153,7 @@ export default function SystemManagementPage() {
     return (
       <div className="space-y-5">
         <PageHeader
-          title="System & Backups"
+          title="System & Site Config"
           subtitle="Restricted Admin control center"
         />
         <EmptyState
@@ -212,51 +217,86 @@ export default function SystemManagementPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="System & Backups"
-        subtitle="Production-grade BSON EJSON snapshots, AES-256 export, dry-run atomic restore & database diagnostics"
+        title="System & Site Config"
+        subtitle="Manage branding, ledger rules, notice banners, database diagnostics, snapshots & atomic restore"
         actions={
-          <>
-            <button
-              type="button"
-              onClick={() => setGuideOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
-            >
-              <BookOpen className="w-3.5 h-3.5 text-primary" />
-              Backup Guide
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setRestoreState({ open: true, snapshot: null })
-              }
-              className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
-            >
-              <FileUp className="w-3.5 h-3.5 text-primary" />
-              Import &amp; Restore
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setExportState({ open: true, snapshot: null })
-              }
-              className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 text-primary" />
-              Export DB
-            </button>
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-primary bg-primary text-primary-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.08)] hover:bg-brand-dark hover:border-brand-dark transition-colors cursor-pointer"
-            >
-              <DatabaseBackup className="w-3.5 h-3.5" />
-              Create Snapshot
-            </button>
-          </>
+          activeTab === "backups" ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-primary" />
+                Backup Guide
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setRestoreState({ open: true, snapshot: null })
+                }
+                className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
+              >
+                <FileUp className="w-3.5 h-3.5 text-primary" />
+                Import &amp; Restore
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setExportState({ open: true, snapshot: null })
+                }
+                className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-primary" />
+                Export DB
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-primary bg-primary text-primary-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.08)] hover:bg-brand-dark hover:border-brand-dark transition-colors cursor-pointer"
+              >
+                <DatabaseBackup className="w-3.5 h-3.5" />
+                Create Snapshot
+              </button>
+            </>
+          ) : undefined
         }
       />
 
-      {/* Section 1: Read-Only Database Health & Connection Monitor */}
+      {/* Responsive Tabs matching Notification Center pattern */}
+      <div className="grid grid-cols-2 gap-1.5 pb-3 border-b border-border sm:pb-0 sm:flex sm:items-center sm:gap-1">
+        <button
+          type="button"
+          onClick={() => setParams({ tab: "backups" })}
+          className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2 sm:py-2.5 text-xs font-medium rounded sm:rounded-none border sm:border-0 sm:border-b-2 sm:-mb-px transition-colors cursor-pointer ${
+            activeTab === "backups"
+              ? "border-primary bg-primary/10 text-primary sm:bg-transparent"
+              : "border-border text-muted-foreground hover:text-foreground hover:bg-muted/40 sm:border-transparent sm:hover:bg-transparent"
+          }`}
+        >
+          <Database className="w-3.5 h-3.5 shrink-0" />
+          Backups &amp; Health
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setParams({ tab: "site-config" })}
+          className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2 sm:py-2.5 text-xs font-medium rounded sm:rounded-none border sm:border-0 sm:border-b-2 sm:-mb-px transition-colors cursor-pointer ${
+            activeTab === "site-config"
+              ? "border-primary bg-primary/10 text-primary sm:bg-transparent"
+              : "border-border text-muted-foreground hover:text-foreground hover:bg-muted/40 sm:border-transparent sm:hover:bg-transparent"
+          }`}
+        >
+          <Settings2 className="w-3.5 h-3.5 shrink-0" />
+          Site Configuration
+        </button>
+      </div>
+
+      {activeTab === "site-config" ? (
+        <SiteConfigTab />
+      ) : (
+        <>
+          {/* Section 1: Read-Only Database Health & Connection Monitor */}
       <section className="bg-card border border-border rounded-md p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -785,6 +825,8 @@ export default function SystemManagementPage() {
           </div>
         )}
       </section>
+        </>
+      )}
 
       {/* Modals */}
       <CreateSnapshotModal

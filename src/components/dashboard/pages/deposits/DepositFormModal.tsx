@@ -5,6 +5,7 @@ import CancelSubmitButton from "@/components/shared/CancelSubmitButton";
 import CopyButton from "@/components/shared/CopyButton";
 import CustomModal from "@/components/shared/CustomModal";
 import ProofUploadField from "@/components/shared/ProofUploadField";
+import { useSiteConfig } from "@/hooks/useSiteConfig";
 import { useGetPaymentAccountsQuery } from "@/redux/api/accounts/accountsApi";
 import { useGetDashboardSummaryQuery } from "@/redux/api/dashboard/dashboardApi";
 import {
@@ -24,11 +25,9 @@ import {
   toDateInputValue,
 } from "@/utils/formatMoney";
 import { parsePaymentSms } from "@/utils/parsePaymentSms";
-import { ClipboardPaste, Target } from "lucide-react";
+import { ClipboardPaste, Lock, Target } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-
-const QUICK_AMOUNT_STEPS = [50, 100, 200, 500, 1000] as const;
 
 interface DepositFormModalProps {
   isOpen: boolean;
@@ -41,8 +40,10 @@ function DepositForm({
   editingDeposit,
 }: Omit<DepositFormModalProps, "isOpen">) {
   const user = useAppSelector(selectCurrentUser);
+  const { siteConfig } = useSiteConfig();
   const isManager = user?.role === "ADMIN" || user?.role === "CASHIER";
   const isEditing = Boolean(editingDeposit);
+  const isFrozenForNew = !isEditing && siteConfig.auditFreezeEnabled;
 
   // When editing, include inactive accounts so a deposit linked to a deactivated account remains selectable
   const { data: accountsRes } = useGetPaymentAccountsQuery(
@@ -277,7 +278,7 @@ function DepositForm({
 
       {!isEditing && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {QUICK_AMOUNT_STEPS.map((step) => (
+          {siteConfig.quickDepositAmounts.map((step) => (
             <button
               key={step}
               type="button"
@@ -442,9 +443,17 @@ function DepositForm({
         </div>
       )}
 
+      {isFrozenForNew && (
+        <div className="flex items-start gap-2 p-2.5 rounded border border-amber-200 bg-amber-50 text-xs text-amber-950">
+          <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+          <span>{siteConfig.auditFreezeReason}</span>
+        </div>
+      )}
+
       <CancelSubmitButton
         handleCancel={onClose}
         loading={isCreating || isUpdating}
+        disabled={isFrozenForNew}
         submitText={isEditing ? "Save Changes" : "Submit Deposit"}
       />
     </form>
