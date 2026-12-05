@@ -2786,7 +2786,7 @@
                 }
               ]
             },
-            "description": "Uploads a JPG/PNG/WEBP image (max 5MB) to Cloudinary. Allowed folders: joma-jatra/proofs, joma-jatra/avatars, joma-jatra/returns, joma-jatra/transfers, joma-jatra/charges."
+            "description": "Uploads a JPG/PNG/WEBP image (max 5MB) to Cloudinary. Allowed folders: joma-jatra/proofs, joma-jatra/avatars, joma-jatra/returns, joma-jatra/transfers, joma-jatra/charges, joma-jatra/notifications, joma-jatra/branding."
           },
           "response": [
             {
