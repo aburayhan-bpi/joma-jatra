@@ -10,7 +10,11 @@ import PageHeader from "@/components/shared/PageHeader";
 import ProofPreviewModal, {
   ProofPreviewData,
 } from "@/components/shared/ProofPreviewModal";
+import ReceiptModal, {
+  ReceiptModalData,
+} from "@/components/shared/ReceiptModal";
 import StatusPill from "@/components/shared/StatusPill";
+import { resolveDepositReceiptNo } from "@/lib/receipt";
 import { useGetPaymentAccountsQuery } from "@/redux/api/accounts/accountsApi";
 import {
   useDeleteDepositMutation,
@@ -41,6 +45,7 @@ import {
   Pencil,
   PiggyBank,
   Plus,
+  ReceiptText,
   RotateCcw,
   SearchX,
   Trash2,
@@ -98,6 +103,9 @@ export default function DepositsPage() {
   );
   const [deletingDeposit, setDeletingDeposit] = useState<IDeposit | null>(null);
   const [proofPreview, setProofPreview] = useState<ProofPreviewData | null>(
+    null,
+  );
+  const [activeReceipt, setActiveReceipt] = useState<ReceiptModalData | null>(
     null,
   );
 
@@ -177,7 +185,7 @@ export default function DepositsPage() {
       {/* Search & Filters */}
       <div className="bg-card border border-border rounded-md p-3.5 flex flex-wrap items-center gap-2.5">
         <SearchBar
-          placeholder="Search TrxID or note..."
+          placeholder="Search Receipt #, TrxID, or note..."
           className="flex-1 min-w-52"
         />
 
@@ -336,6 +344,7 @@ export default function DepositsPage() {
                   const canDelete =
                     !onlyDeleted &&
                     (isAdmin || (isOwn && dep.status === "PENDING"));
+                  const receiptNo = resolveDepositReceiptNo(dep);
 
                   return (
                     <tr key={dep.id} className="hover:bg-muted/30">
@@ -381,6 +390,11 @@ export default function DepositsPage() {
                         <p className="text-[11px] font-mono text-muted-foreground">
                           {dep.trxId || "No TrxID"}
                         </p>
+                        {receiptNo && (
+                          <p className="text-[10px] font-mono text-primary font-medium mt-0.5">
+                            {receiptNo}
+                          </p>
+                        )}
                       </td>
 
                       <td className="px-4 py-3 text-right font-semibold font-money text-foreground whitespace-nowrap">
@@ -452,6 +466,41 @@ export default function DepositsPage() {
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                               Restore
+                            </button>
+                          )}
+
+                          {!onlyDeleted && receiptNo && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveReceipt({
+                                  kind: "DEPOSIT",
+                                  receiptNo,
+                                  memberName: dep.memberId?.name || "Member",
+                                  memberEmail: dep.memberId?.email,
+                                  amount: dep.amount,
+                                  date: dep.depositDate,
+                                  month: dep.month,
+                                  paymentMethod: dep.paymentMethod,
+                                  paymentAccountName:
+                                    dep.paymentAccountId?.accountName,
+                                  trxId: dep.trxId,
+                                  verifiedByName:
+                                    dep.reviewedBy?.name ||
+                                    dep.createdBy?.name,
+                                  verifiedByRole:
+                                    dep.reviewedBy?.role ||
+                                    dep.createdBy?.role,
+                                  verifiedAt: dep.reviewedAt,
+                                  note: dep.note,
+                                  proofImage: dep.proofImage,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border text-xs font-medium text-primary hover:bg-muted cursor-pointer"
+                              title="View verified deposit receipt"
+                            >
+                              <ReceiptText className="w-3.5 h-3.5" />
+                              Receipt
                             </button>
                           )}
 
@@ -527,6 +576,11 @@ export default function DepositsPage() {
       <ProofPreviewModal
         proof={proofPreview}
         onClose={() => setProofPreview(null)}
+      />
+
+      <ReceiptModal
+        receipt={activeReceipt}
+        onClose={() => setActiveReceipt(null)}
       />
 
       <ConfirmModal

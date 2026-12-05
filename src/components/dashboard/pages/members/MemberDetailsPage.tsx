@@ -10,6 +10,9 @@ import LedgerStatCard from "@/components/shared/LedgerStatCard";
 import ProofPreviewModal, {
   ProofPreviewData,
 } from "@/components/shared/ProofPreviewModal";
+import ReceiptModal, {
+  ReceiptModalData,
+} from "@/components/shared/ReceiptModal";
 import StatusPill from "@/components/shared/StatusPill";
 import { useSiteConfig } from "@/hooks/useSiteConfig";
 import {
@@ -39,6 +42,7 @@ import {
   HandCoins,
   HeartHandshake,
   PiggyBank,
+  ReceiptText,
   SearchX,
   Wallet,
 } from "lucide-react";
@@ -112,6 +116,9 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
     useLazyGetMemberAuditTrailQuery();
 
   const [proofPreview, setProofPreview] = useState<ProofPreviewData | null>(
+    null,
+  );
+  const [activeReceipt, setActiveReceipt] = useState<ReceiptModalData | null>(
     null,
   );
 
@@ -309,7 +316,7 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
       {/* Audit Trail Filter Bar */}
       <div className="bg-card border border-border rounded-md p-3.5 flex flex-wrap items-center gap-2.5">
         <SearchBar
-          placeholder="Search summary, TrxID, or note..."
+          placeholder="Search receipt #, summary, TrxID, or note..."
           className="flex-1 min-w-52"
         />
 
@@ -406,7 +413,7 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
                   <th className="px-4 py-3">Method / TrxID</th>
                   <th className="px-4 py-3 text-right">Amount</th>
                   <th className="px-4 py-3">Status &amp; Actor</th>
-                  <th className="px-4 py-3 text-right">Proof</th>
+                  <th className="px-4 py-3 text-right">Receipt / Proof</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -464,7 +471,16 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
                               {entry.trxId ||
                                 getPaymentMethodLabel(entry.paymentMethod)}
                             </p>
+                            {entry.receiptNo && (
+                              <p className="text-[10px] font-mono text-primary font-medium mt-0.5">
+                                {entry.receiptNo}
+                              </p>
+                            )}
                           </>
+                        ) : entry.receiptNo ? (
+                          <p className="text-[10px] font-mono text-primary font-medium">
+                            {entry.receiptNo}
+                          </p>
                         ) : (
                           "—"
                         )}
@@ -524,32 +540,86 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
                         )}
                       </td>
 
-                      <td className="px-4 py-3 text-right">
-                        {entry.proofImage ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setProofPreview({
-                                title: `${member.name} — ${entry.eventCategory} Proof`,
-                                imageUrl: entry.proofImage!,
-                                amount: entry.amount,
-                                payoutFee: entry.payoutFee,
-                                method: entry.paymentMethod,
-                                trxId: entry.trxId,
-                                date: entry.date,
-                                note: entry.note,
-                              })
-                            }
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border text-xs font-medium text-primary hover:bg-muted cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            View
-                          </button>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            —
-                          </span>
-                        )}
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {entry.receiptNo &&
+                            entry.status === "APPROVED" &&
+                            (entry.eventCategory === "DEPOSIT" ||
+                              entry.eventCategory === "RETURN") && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setActiveReceipt({
+                                    kind:
+                                      entry.eventCategory === "DEPOSIT"
+                                        ? "DEPOSIT"
+                                        : entry.eventType === "DONATED_WAIVER"
+                                          ? "WAIVER"
+                                          : "RETURN",
+                                    receiptNo: entry.receiptNo!,
+                                    memberName: member.name,
+                                    memberEmail: member.email,
+                                    amount: entry.amount || 0,
+                                    payoutFee: entry.payoutFee,
+                                    date: entry.transactionDate || entry.date,
+                                    month:
+                                      entry.eventCategory === "DEPOSIT"
+                                        ? entry.month
+                                        : null,
+                                    returnTypeLabel:
+                                      entry.eventCategory === "RETURN"
+                                        ? entry.eventType.replace(/_/g, " ")
+                                        : null,
+                                    paymentMethod: entry.paymentMethod,
+                                    paymentAccountName:
+                                      entry.paymentAccountName,
+                                    recipientAccount: entry.recipientAccount,
+                                    trxId: entry.trxId,
+                                    verifiedByName:
+                                      entry.reviewedBy?.name ||
+                                      entry.performedBy?.name,
+                                    verifiedByRole:
+                                      entry.reviewedBy?.role ||
+                                      entry.performedBy?.role,
+                                    verifiedAt: entry.verifiedAt,
+                                    note: entry.note,
+                                    proofImage: entry.proofImage,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border text-xs font-medium text-primary hover:bg-muted cursor-pointer"
+                                title="View verified receipt"
+                              >
+                                <ReceiptText className="w-3.5 h-3.5" />
+                                Receipt
+                              </button>
+                            )}
+
+                          {entry.proofImage ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setProofPreview({
+                                  title: `${member.name} — ${entry.eventCategory} Proof`,
+                                  imageUrl: entry.proofImage!,
+                                  amount: entry.amount,
+                                  payoutFee: entry.payoutFee,
+                                  method: entry.paymentMethod,
+                                  trxId: entry.trxId,
+                                  date: entry.date,
+                                  note: entry.note,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border text-xs font-medium text-primary hover:bg-muted cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              View
+                            </button>
+                          ) : !entry.receiptNo ? (
+                            <span className="text-xs text-muted-foreground">
+                              —
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -574,6 +644,11 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
       <ProofPreviewModal
         proof={proofPreview}
         onClose={() => setProofPreview(null)}
+      />
+
+      <ReceiptModal
+        receipt={activeReceipt}
+        onClose={() => setActiveReceipt(null)}
       />
     </div>
   );

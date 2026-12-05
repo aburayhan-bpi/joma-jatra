@@ -1,4 +1,9 @@
+import {
+  buildCanonicalReceiptNo,
+  buildLegacyReceiptSearchConditions,
+} from "@/lib/receipt";
 import { PaymentMethodType } from "@/types/backend";
+import mongoose from "mongoose";
 import {
   badRequest,
   conflict,
@@ -85,7 +90,12 @@ export async function listDeposits({
 
   const filter: Record<string, unknown> = {
     isDeleted: onlyDeleted,
-    ...buildSearchFilter(pagination.search, ["trxId", "note", "month"]),
+    ...buildSearchFilter(pagination.search, [
+      "receiptNo",
+      "trxId",
+      "note",
+      "month",
+    ]),
   };
 
   if (memberId) filter.memberId = toObjectId(memberId, "memberId");
@@ -96,18 +106,24 @@ export async function listDeposits({
     filter.paymentAccountId = toObjectId(paymentAccountId, "paymentAccountId");
   }
 
-  // Also match member names if search text is provided
   if (pagination.search) {
+    const legacyConditions = buildLegacyReceiptSearchConditions(
+      pagination.search,
+      "DEPOSIT",
+    );
     const matchedUsers = await UserModel.find(
       buildSearchFilter(pagination.search, ["name", "email", "phone"]),
     )
       .select("_id")
       .lean();
-    if (matchedUsers.length > 0) {
+    if (matchedUsers.length > 0 || legacyConditions.length > 0) {
       const existingOr = (filter.$or as Record<string, unknown>[]) || [];
       filter.$or = [
         ...existingOr,
-        { memberId: { $in: matchedUsers.map((u) => u._id) } },
+        ...(matchedUsers.length > 0
+          ? [{ memberId: { $in: matchedUsers.map((u) => u._id) } }]
+          : []),
+        ...legacyConditions,
       ];
     }
   }
@@ -232,8 +248,18 @@ export async function createDeposit(
     ? toObjectId(actor.id, "actorId")
     : null;
   const reviewedAt = policy.canAutoApprove ? new Date() : null;
+  const depositId = new mongoose.Types.ObjectId();
+  const receiptNo =
+    status === "APPROVED"
+      ? buildCanonicalReceiptNo({
+          prefix: "DEP",
+          date: depositDate,
+          id: depositId.toString(),
+        })
+      : undefined;
 
   const deposit = await DepositModel.create({
+    _id: depositId,
     memberId: targetMember._id,
     amount: roundMoney(input.amount),
     month,
@@ -241,6 +267,7 @@ export async function createDeposit(
     paymentMethod: account.method,
     paymentAccountId: account._id,
     trxId: normalizedTrx,
+    receiptNo,
     proofImage: input.proofImage || "",
     note: input.note || "",
     entrySource,
@@ -279,6 +306,7 @@ export async function createDeposit(
         paymentMethod: deposit.paymentMethod,
         paymentAccountName: account.accountName,
         trxId: deposit.trxId,
+        receiptNo: deposit.receiptNo,
         reviewedByName: actor.name,
         newNetBalance: updatedBalance.netBalance,
       }),
@@ -548,15 +576,26 @@ export async function reviewDeposit(
   // Atomic conditional status transition prevents concurrent double-approval / duplicate emails
   const rejectionReason =
     input.status === "REJECTED" ? input.rejectionReason || "Rejected" : null;
+  const reviewSetFields: Record<string, unknown> = {
+    status: input.status,
+    rejectionReason,
+    reviewedBy: toObjectId(actor.id, "actorId"),
+    reviewedAt: new Date(),
+  };
+  if (input.status === "APPROVED") {
+    reviewSetFields.receiptNo =
+      deposit.receiptNo ||
+      buildCanonicalReceiptNo({
+        prefix: "DEP",
+        date: deposit.depositDate,
+        id: deposit._id.toString(),
+      });
+  }
+
   const updatedDeposit = await DepositModel.findOneAndUpdate(
     { _id: deposit._id, status: "PENDING", isDeleted: false },
     {
-      $set: {
-        status: input.status,
-        rejectionReason,
-        reviewedBy: toObjectId(actor.id, "actorId"),
-        reviewedAt: new Date(),
-      },
+      $set: reviewSetFields,
     },
     { new: true },
   );
@@ -602,6 +641,7 @@ export async function reviewDeposit(
         paymentMethod: updatedDeposit.paymentMethod,
         paymentAccountName: account?.accountName || updatedDeposit.paymentMethod,
         trxId: updatedDeposit.trxId,
+        receiptNo: updatedDeposit.receiptNo,
         reviewedByName: actor.name,
         rejectionReason: updatedDeposit.rejectionReason,
         newNetBalance: updatedBalance?.netBalance,

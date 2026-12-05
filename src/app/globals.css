@@ -435,3 +435,24 @@ input[type="text"] {
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
 }
+
+/* Isolated clean print layout for Verified Deposit/Return Receipts */
+@media print {
+  body[data-printing-receipt="true"] > *:not(#jj-receipt-print-root) {
+    display: none !important;
+  }
+
+  body[data-printing-receipt="true"] {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body[data-printing-receipt="true"] #jj-receipt-print-root {
+    display: block !important;
+    width: 100% !important;
+    padding: 20px !important;
+  }
+}

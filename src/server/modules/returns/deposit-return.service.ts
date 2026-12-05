@@ -1,4 +1,9 @@
+import {
+  buildCanonicalReceiptNo,
+  buildLegacyReceiptSearchConditions,
+} from "@/lib/receipt";
 import { PaymentMethodType, ReturnType } from "@/types/backend";
+import mongoose from "mongoose";
 import {
   badRequest,
   conflict,
@@ -61,6 +66,7 @@ export async function listReturns({
   const filter: Record<string, unknown> = {
     isDeleted: onlyDeleted,
     ...buildSearchFilter(pagination.search, [
+      "receiptNo",
       "trxId",
       "reason",
       "recipientAccount",
@@ -73,16 +79,23 @@ export async function listReturns({
   if (paymentMethod) filter.paymentMethod = paymentMethod;
 
   if (pagination.search) {
+    const legacyConditions = buildLegacyReceiptSearchConditions(
+      pagination.search,
+      "RETURN",
+    );
     const matchedUsers = await UserModel.find(
       buildSearchFilter(pagination.search, ["name", "email", "phone"]),
     )
       .select("_id")
       .lean();
-    if (matchedUsers.length > 0) {
+    if (matchedUsers.length > 0 || legacyConditions.length > 0) {
       const existingOr = (filter.$or as Record<string, unknown>[]) || [];
       filter.$or = [
         ...existingOr,
-        { memberId: { $in: matchedUsers.map((u) => u._id) } },
+        ...(matchedUsers.length > 0
+          ? [{ memberId: { $in: matchedUsers.map((u) => u._id) } }]
+          : []),
+        ...legacyConditions,
       ];
     }
   }
@@ -312,17 +325,30 @@ export async function createReturn(
   const normalizedTrx = normalizeTrxId(input.trxId);
   await ensureUniqueReturnTrxId(normalizedTrx);
 
+  const returnId = new mongoose.Types.ObjectId();
+  const returnDate = canCustomDate
+    ? resolveTransactionDate(input.returnDate)
+    : new Date();
+  const receiptNo =
+    status === "APPROVED"
+      ? buildCanonicalReceiptNo({
+          prefix: returnType === "DONATED_WAIVER" ? "WAV" : "PAY",
+          date: returnDate,
+          id: returnId.toString(),
+        })
+      : undefined;
+
   const record = await DepositReturnModel.create({
+    _id: returnId,
     memberId: targetMember._id,
     amount,
     payoutFee,
-    returnDate: canCustomDate
-      ? resolveTransactionDate(input.returnDate)
-      : new Date(),
+    returnDate,
     paymentMethod: resolvedMethod,
     paymentAccountId: paymentAccountObjectId,
     recipientAccount: input.recipientAccount || targetMember.phone || "",
     trxId: normalizedTrx,
+    receiptNo,
     proofImage: input.proofImage || "",
     reason: input.reason || "",
     returnType,
@@ -377,6 +403,7 @@ export async function createReturn(
         paymentMethod: record.paymentMethod || null,
         recipientAccount: record.recipientAccount || null,
         trxId: record.trxId,
+        receiptNo: record.receiptNo,
         reviewedByName: actor.name,
         newNetBalance: updatedBalance.netBalance,
       }),
@@ -734,6 +761,13 @@ export async function reviewReturn(
       setFields.trxId = normalizedTrx;
     }
     if (input.proofImage !== undefined) setFields.proofImage = input.proofImage;
+    setFields.receiptNo =
+      record.receiptNo ||
+      buildCanonicalReceiptNo({
+        prefix: record.returnType === "DONATED_WAIVER" ? "WAV" : "PAY",
+        date: record.returnDate,
+        id: record._id.toString(),
+      });
     setFields.rejectionReason = null;
   } else {
     setFields.rejectionReason = input.rejectionReason || "Rejected";
@@ -798,6 +832,7 @@ export async function reviewReturn(
         paymentMethod: updatedRecord.paymentMethod || null,
         recipientAccount: updatedRecord.recipientAccount || null,
         trxId: updatedRecord.trxId,
+        receiptNo: updatedRecord.receiptNo,
         reviewedByName: actor.name,
         rejectionReason: updatedRecord.rejectionReason,
         newNetBalance: updatedBalance?.netBalance,

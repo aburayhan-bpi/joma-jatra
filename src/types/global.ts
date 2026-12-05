@@ -292,6 +292,10 @@ export interface IMemberAuditTrailEntry {
   paymentMethod: string | null;
   paymentAccountName: string | null;
   trxId: string | null;
+  receiptNo?: string | null;
+  transactionDate?: string | null;
+  verifiedAt?: string | null;
+  recipientAccount?: string | null;
   status: string | null;
   entrySource: string | null;
   proofImage: string | null;
@@ -415,6 +419,7 @@ export interface IDeposit {
   paymentMethod: PaymentMethodType;
   paymentAccountId: IPaymentAccountRef;
   trxId?: string;
+  receiptNo?: string | null;
   proofImage?: string;
   note?: string;
   entrySource: EntrySource;
@@ -498,6 +503,7 @@ export interface IDepositReturn {
   paymentAccountId?: IPaymentAccountRef | null;
   recipientAccount?: string;
   trxId?: string;
+  receiptNo?: string | null;
   proofImage?: string;
   reason?: string;
   returnType: ReturnType;

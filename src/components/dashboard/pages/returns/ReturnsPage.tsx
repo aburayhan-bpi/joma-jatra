@@ -10,7 +10,11 @@ import PageHeader from "@/components/shared/PageHeader";
 import ProofPreviewModal, {
   ProofPreviewData,
 } from "@/components/shared/ProofPreviewModal";
+import ReceiptModal, {
+  ReceiptModalData,
+} from "@/components/shared/ReceiptModal";
 import StatusPill from "@/components/shared/StatusPill";
+import { resolveReturnReceiptNo } from "@/lib/receipt";
 import {
   useDeleteReturnMutation,
   useGetReturnsQuery,
@@ -39,6 +43,7 @@ import {
   HandCoins,
   Pencil,
   Plus,
+  ReceiptText,
   RotateCcw,
   SearchX,
   Trash2,
@@ -93,6 +98,9 @@ export default function ReturnsPage() {
     null,
   );
   const [proofPreview, setProofPreview] = useState<ProofPreviewData | null>(
+    null,
+  );
+  const [activeReceipt, setActiveReceipt] = useState<ReceiptModalData | null>(
     null,
   );
 
@@ -173,7 +181,7 @@ export default function ReturnsPage() {
       {/* Search & Filters */}
       <div className="bg-card border border-border rounded-md p-3.5 flex flex-wrap items-center gap-2.5">
         <SearchBar
-          placeholder="Search TrxID, recipient, or reason..."
+          placeholder="Search Receipt #, TrxID, recipient, or reason..."
           className="flex-1 min-w-52"
         />
 
@@ -303,6 +311,7 @@ export default function ReturnsPage() {
                   const canDelete =
                     !onlyDeleted &&
                     (isAdmin || (isOwn && ret.status === "PENDING"));
+                  const receiptNo = resolveReturnReceiptNo(ret);
 
                   return (
                     <tr key={ret.id} className="hover:bg-muted/30">
@@ -364,6 +373,11 @@ export default function ReturnsPage() {
                               ? `TrxID: ${ret.trxId}`
                               : "—"}
                         </p>
+                        {receiptNo && (
+                          <p className="text-[10px] font-mono text-primary font-medium mt-0.5">
+                            {receiptNo}
+                          </p>
+                        )}
                       </td>
 
                       <td className="px-4 py-3 text-right font-semibold font-money text-gold-dark whitespace-nowrap">
@@ -449,6 +463,49 @@ export default function ReturnsPage() {
                             </button>
                           )}
 
+                          {!onlyDeleted && receiptNo && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveReceipt({
+                                  kind:
+                                    ret.returnType === "DONATED_WAIVER"
+                                      ? "WAIVER"
+                                      : "RETURN",
+                                  receiptNo,
+                                  memberName: ret.memberId?.name || "Member",
+                                  memberEmail: ret.memberId?.email,
+                                  amount: ret.amount,
+                                  payoutFee: ret.payoutFee,
+                                  date: ret.returnDate,
+                                  returnTypeLabel: ret.returnType.replace(
+                                    /_/g,
+                                    " ",
+                                  ),
+                                  paymentMethod: ret.paymentMethod,
+                                  paymentAccountName:
+                                    ret.paymentAccountId?.accountName,
+                                  recipientAccount: ret.recipientAccount,
+                                  trxId: ret.trxId,
+                                  verifiedByName:
+                                    ret.reviewedBy?.name ||
+                                    ret.createdBy?.name,
+                                  verifiedByRole:
+                                    ret.reviewedBy?.role ||
+                                    ret.createdBy?.role,
+                                  verifiedAt: ret.reviewedAt,
+                                  note: ret.reason,
+                                  proofImage: ret.proofImage,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border text-xs font-medium text-primary hover:bg-muted cursor-pointer"
+                              title="View verified payout voucher"
+                            >
+                              <ReceiptText className="w-3.5 h-3.5" />
+                              Receipt
+                            </button>
+                          )}
+
                           {canReview && (
                             <button
                               type="button"
@@ -522,6 +579,11 @@ export default function ReturnsPage() {
       <ProofPreviewModal
         proof={proofPreview}
         onClose={() => setProofPreview(null)}
+      />
+
+      <ReceiptModal
+        receipt={activeReceipt}
+        onClose={() => setActiveReceipt(null)}
       />
 
       <ConfirmModal

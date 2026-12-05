@@ -19,6 +19,7 @@ export interface IDepositReturnDocument extends Document {
   paymentAccountId?: mongoose.Types.ObjectId | null;
   recipientAccount?: string;
   trxId?: string;
+  receiptNo?: string | null;
   proofImage?: string;
   reason?: string;
   returnType: ReturnType;
@@ -72,6 +73,13 @@ const depositReturnSchema = new Schema<IDepositReturnDocument>(
       default: "",
     },
     trxId: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: undefined,
+    },
+    // Immutable write-once canonical voucher number assigned strictly on approval
+    receiptNo: {
       type: String,
       trim: true,
       uppercase: true,
@@ -144,6 +152,7 @@ const depositReturnSchema = new Schema<IDepositReturnDocument>(
 depositReturnSchema.index({ memberId: 1, status: 1, isDeleted: 1 });
 depositReturnSchema.index({ paymentAccountId: 1, status: 1, isDeleted: 1 });
 depositReturnSchema.index({ isDeleted: 1, status: 1, returnDate: -1 });
+depositReturnSchema.index({ receiptNo: 1 }, { unique: true, sparse: true });
 depositReturnSchema.index({ returnDate: -1 });
 
 // Refresh cached Mongoose model during Next.js dev hot-reload if schema constraints or fields changed
@@ -155,6 +164,7 @@ const existingAmountOpts = (
 if (
   mongoose.models.DepositReturn &&
   (!mongoose.models.DepositReturn.schema.path("payoutFee") ||
+    !mongoose.models.DepositReturn.schema.path("receiptNo") ||
     existingAmountOpts?.min !== 0.01)
 ) {
   mongoose.deleteModel("DepositReturn");

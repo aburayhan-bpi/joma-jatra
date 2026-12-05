@@ -329,6 +329,7 @@ export function buildDepositReceiptEmail(params: {
   paymentMethod: string;
   paymentAccountName: string;
   trxId?: string | null;
+  receiptNo?: string | null;
   reviewedByName: string;
   rejectionReason?: string | null;
   newNetBalance?: number;
@@ -339,7 +340,9 @@ export function buildDepositReceiptEmail(params: {
 
   // ---- VARIANT A: OFFICIAL DEPOSIT RECEIPT (Invoice / Voucher Layout) ----
   if (params.status === "APPROVED") {
-    const receiptNo = makeReceiptRef("DEP", params.depositDate, params.trxId);
+    const receiptNo =
+      params.receiptNo?.trim() ||
+      makeReceiptRef("DEP", params.depositDate, params.trxId);
 
     const html = `<!DOCTYPE html>
 <html lang="en">
@@ -553,6 +556,7 @@ export function buildReturnReceiptEmail(params: {
   paymentMethod?: string | null;
   recipientAccount?: string | null;
   trxId?: string | null;
+  receiptNo?: string | null;
   reviewedByName: string;
   rejectionReason?: string | null;
   newNetBalance?: number;
@@ -566,11 +570,13 @@ export function buildReturnReceiptEmail(params: {
 
   // ---- VARIANT A: OFFICIAL PAYOUT VOUCHER / SETTLEMENT RECEIPT ----
   if (params.status === "APPROVED") {
-    const voucherNo = makeReceiptRef(
-      isDonation ? "WAV" : "PAY",
-      params.returnDate,
-      params.trxId,
-    );
+    const voucherNo =
+      params.receiptNo?.trim() ||
+      makeReceiptRef(
+        isDonation ? "WAV" : "PAY",
+        params.returnDate,
+        params.trxId,
+      );
 
     const html = `<!DOCTYPE html>
 <html lang="en">

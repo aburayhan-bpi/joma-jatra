@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  clearDeferredInstallPrompt,
+  getDeferredInstallPrompt,
+  subscribeInstallPromptChange,
+} from "@/components/shared/PwaRegister";
 import StatusPill from "@/components/shared/StatusPill";
 import { useLogout } from "@/hooks/useLogout";
 import { useSiteConfig } from "@/hooks/useSiteConfig";
@@ -11,12 +16,7 @@ import { Icons } from "@/utils/icons";
 import { Bell, Clock, Download, Plus, User } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-}
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -37,26 +37,12 @@ export function Header({
   const { data: summaryRes } = useGetDashboardSummaryQuery();
 
   const [showDropdown, setShowDropdown] = useState(false);
-  const [installPrompt, setInstallPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
+  const installPrompt = useSyncExternalStore(
+    subscribeInstallPromptChange,
+    getDeferredInstallPrompt,
+    () => null,
+  );
   const userMenuRef = useRef<HTMLDivElement>(null);
-
-  // Capture browser PWA install prompt when available (hidden once installed)
-  useEffect(() => {
-    const handleBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setInstallPrompt(e as BeforeInstallPromptEvent);
-    };
-    const handleAppInstalled = () => {
-      setInstallPrompt(null);
-    };
-    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
-    window.addEventListener("appinstalled", handleAppInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
-      window.removeEventListener("appinstalled", handleAppInstalled);
-    };
-  }, []);
 
   const handleInstallApp = async () => {
     if (!installPrompt) return;
@@ -66,7 +52,7 @@ export function Header({
     } catch {
       // Ignore user prompt cancellations / single-use prompt failures
     } finally {
-      setInstallPrompt(null);
+      clearDeferredInstallPrompt();
     }
   };
 

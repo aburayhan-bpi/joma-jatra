@@ -16,6 +16,12 @@ import {
 } from "../modules/system/backup-codec";
 import { normalizeSiteConfig } from "../../lib/site-config";
 import {
+  buildCanonicalReceiptNo,
+  buildLegacyReceiptSearchConditions,
+  resolveDepositReceiptNo,
+  resolveReturnReceiptNo,
+} from "../../lib/receipt";
+import {
   executeRestoreSchema,
   exportSystemBackupSchema,
   updateBackupPolicySchema,
@@ -41,6 +47,7 @@ import {
   buildBackupSnapshotEmail,
   buildChargeAllocationEmail,
   buildCustomNotificationEmail,
+  buildDepositReceiptEmail,
   buildMemberEmailChangedEmail,
   buildPendingApprovalRequestEmail,
   buildReturnReceiptEmail,
@@ -1380,5 +1387,113 @@ describe("Domain Zod Validations", () => {
     expect(parsedEncWithSettings.systemSettings?.groupMissionTitle).toBe(
       "Annual Fund",
     );
+  });
+
+  it("generates canonical immutable receipt numbers and syncs email templates", () => {
+    const sampleId = "6b04190166c353cb8a822ff1";
+    const lateUtcDate = new Date("2026-11-30T19:30:00Z"); // 2026-12-01 01:30 AM in Asia/Dhaka
+
+    expect(
+      buildCanonicalReceiptNo({
+        prefix: "DEP",
+        date: lateUtcDate,
+        id: sampleId,
+      }),
+    ).toBe("DEP-20261201-822FF1");
+
+    expect(
+      resolveDepositReceiptNo({
+        id: sampleId,
+        depositDate: lateUtcDate,
+        status: "PENDING",
+      }),
+    ).toBeNull();
+
+    expect(
+      resolveDepositReceiptNo({
+        id: sampleId,
+        depositDate: lateUtcDate,
+        status: "APPROVED",
+      }),
+    ).toBe("DEP-20261201-822FF1");
+
+    expect(
+      resolveDepositReceiptNo({
+        id: sampleId,
+        receiptNo: "dep-20261123-custom",
+        depositDate: lateUtcDate,
+        status: "APPROVED",
+      }),
+    ).toBe("DEP-20261123-CUSTOM");
+
+    expect(
+      resolveReturnReceiptNo({
+        id: sampleId,
+        returnDate: lateUtcDate,
+        returnType: "DONATED_WAIVER",
+        status: "APPROVED",
+      }),
+    ).toBe("WAV-20261201-822FF1");
+
+    expect(
+      resolveReturnReceiptNo({
+        id: sampleId,
+        returnDate: lateUtcDate,
+        returnType: "PARTIAL",
+        status: "APPROVED",
+      }),
+    ).toBe("PAY-20261201-822FF1");
+
+    const depMail = buildDepositReceiptEmail({
+      memberName: "Rahim Uddin",
+      status: "APPROVED",
+      amount: 1500,
+      month: "2026-12",
+      depositDate: lateUtcDate,
+      paymentMethod: "CASH",
+      paymentAccountName: "Group Cash",
+      receiptNo: "DEP-20261201-822FF1",
+      reviewedByName: "Abu Rayhan",
+      newNetBalance: 5500,
+    });
+    expect(depMail.subject).toContain("DEP-20261201-822FF1");
+    expect(depMail.html).toContain("DEP-20261201-822FF1");
+    expect(depMail.text).toContain("DEP-20261201-822FF1");
+
+    const retMail = buildReturnReceiptEmail({
+      memberName: "Rahim Uddin",
+      status: "APPROVED",
+      amount: 1000,
+      payoutFee: 15,
+      returnType: "PARTIAL",
+      returnDate: lateUtcDate,
+      paymentAccountName: "bKash Main",
+      paymentMethod: "BKASH",
+      recipientAccount: "01711111111",
+      receiptNo: "PAY-20261201-822FF1",
+      reviewedByName: "Abu Rayhan",
+      newNetBalance: 4500,
+    });
+    expect(retMail.subject).toContain("PAY-20261201-822FF1");
+    expect(retMail.html).toContain("PAY-20261201-822FF1");
+    expect(retMail.text).toContain("PAY-20261201-822FF1");
+
+    // Legacy canonical receipt search matches date range, returnType guard, and _id suffix cleanly
+    const depSearchConds = buildLegacyReceiptSearchConditions(
+      "dep-20261123-822ff1",
+      "DEPOSIT",
+    );
+    expect(depSearchConds).toHaveLength(1);
+    expect(depSearchConds[0].status).toBe("APPROVED");
+    expect("depositDate" in depSearchConds[0]).toBe(true);
+    expect(
+      buildLegacyReceiptSearchConditions("PAY-20261123-822FF1", "DEPOSIT"),
+    ).toEqual([]);
+    const wavSearchConds = buildLegacyReceiptSearchConditions(
+      "WAV-20261123-823001",
+      "RETURN",
+    );
+    expect(wavSearchConds).toHaveLength(1);
+    expect(wavSearchConds[0].returnType).toBe("DONATED_WAIVER");
   });
 });

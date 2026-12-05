@@ -1,8 +1,14 @@
 import {
+  buildCanonicalReceiptNo,
+  resolveDepositReceiptNo,
+  resolveReturnReceiptNo,
+} from "@/lib/receipt";
+import {
   MemberDeactivateAction,
   PaymentMethodType,
   UserRole,
 } from "@/types/backend";
+import mongoose from "mongoose";
 import {
   badRequest,
   conflict,
@@ -639,7 +645,15 @@ export async function deactivateMember(
         }
       }
 
+      const settlementReturnId = new mongoose.Types.ObjectId();
+      const settlementReceiptNo = buildCanonicalReceiptNo({
+        prefix: "PAY",
+        date: now,
+        id: settlementReturnId.toString(),
+      });
+
       settlementReturn = await DepositReturnModel.create({
+        _id: settlementReturnId,
         memberId: memberObjectId,
         amount: balance.netBalance,
         payoutFee,
@@ -648,6 +662,7 @@ export async function deactivateMember(
         paymentAccountId: account._id,
         recipientAccount: input.recipientAccount || user.phone || "",
         trxId: normalizedTrx,
+        receiptNo: settlementReceiptNo,
         proofImage: input.proofImage || "",
         reason: input.leaveNote || "Full settlement on leaving group",
         returnType: "FULL_SETTLEMENT",
@@ -682,17 +697,27 @@ export async function deactivateMember(
           paymentMethod: account.method,
           recipientAccount: input.recipientAccount || user.phone || "",
           trxId: settlementReturn.trxId,
+          receiptNo: settlementReturn.receiptNo,
           reviewedByName: actor.name,
           newNetBalance: 0,
         }),
       });
     } else if (input.action === "DONATE_AND_CLOSE") {
+      const waiverReturnId = new mongoose.Types.ObjectId();
+      const waiverReceiptNo = buildCanonicalReceiptNo({
+        prefix: "WAV",
+        date: now,
+        id: waiverReturnId.toString(),
+      });
+
       settlementReturn = await DepositReturnModel.create({
+        _id: waiverReturnId,
         memberId: memberObjectId,
         amount: balance.netBalance,
         returnDate: now,
         paymentMethod: null,
         paymentAccountId: null,
+        receiptNo: waiverReceiptNo,
         reason:
           input.leaveNote || "Remaining balance waived/donated to group fund",
         returnType: "DONATED_WAIVER",
@@ -721,6 +746,7 @@ export async function deactivateMember(
           amount: balance.netBalance,
           returnType: "DONATED_WAIVER",
           returnDate: now,
+          receiptNo: settlementReturn.receiptNo,
           reviewedByName: actor.name,
           newNetBalance: 0,
         }),
@@ -926,6 +952,10 @@ export interface MemberAuditTrailEntry {
   paymentMethod: string | null;
   paymentAccountName: string | null;
   trxId: string | null;
+  receiptNo: string | null;
+  transactionDate?: Date | null;
+  verifiedAt?: Date | null;
+  recipientAccount?: string | null;
   status: string | null;
   entrySource: string | null;
   proofImage: string | null;
@@ -1019,6 +1049,9 @@ export async function getMemberAuditTrail(
       paymentMethod: dep.paymentMethod,
       paymentAccountName: acc?.accountName || null,
       trxId: dep.trxId || null,
+      receiptNo: resolveDepositReceiptNo(dep),
+      transactionDate: dep.depositDate,
+      verifiedAt: dep.reviewedAt || null,
       status: dep.status,
       entrySource: dep.entrySource,
       proofImage: dep.proofImage || null,
@@ -1056,6 +1089,10 @@ export async function getMemberAuditTrail(
       paymentMethod: ret.paymentMethod || null,
       paymentAccountName: acc?.accountName || null,
       trxId: ret.trxId || null,
+      receiptNo: resolveReturnReceiptNo(ret),
+      transactionDate: ret.returnDate,
+      verifiedAt: ret.reviewedAt || null,
+      recipientAccount: ret.recipientAccount || null,
       status: ret.status,
       entrySource: ret.entrySource,
       proofImage: ret.proofImage || null,
@@ -1085,6 +1122,7 @@ export async function getMemberAuditTrail(
       paymentMethod: null,
       paymentAccountName: null,
       trxId: null,
+      receiptNo: null,
       status: "APPROVED",
       entrySource: alloc.sourceType,
       proofImage: null,
@@ -1112,6 +1150,7 @@ export async function getMemberAuditTrail(
       paymentMethod: null,
       paymentAccountName: null,
       trxId: null,
+      receiptNo: null,
       status: log.action,
       entrySource: null,
       proofImage: log.proofImage || null,
@@ -1138,6 +1177,7 @@ export async function getMemberAuditTrail(
       if (searchLower) {
         const haystack = [
           entry.summary,
+          entry.receiptNo,
           entry.trxId,
           entry.paymentMethod,
           entry.paymentAccountName,

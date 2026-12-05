@@ -16,6 +16,7 @@ export interface IDepositDocument extends Document {
   paymentMethod: PaymentMethodType;
   paymentAccountId: mongoose.Types.ObjectId;
   trxId?: string;
+  receiptNo?: string | null;
   proofImage?: string;
   note?: string;
   entrySource: EntrySource;
@@ -64,6 +65,13 @@ const depositSchema = new Schema<IDepositDocument>(
       required: true,
     },
     trxId: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: undefined,
+    },
+    // Immutable write-once canonical receipt number assigned strictly on approval
+    receiptNo: {
       type: String,
       trim: true,
       uppercase: true,
@@ -134,7 +142,13 @@ depositSchema.index({ month: 1, status: 1, isDeleted: 1 });
 depositSchema.index({ paymentAccountId: 1, status: 1, isDeleted: 1 });
 depositSchema.index({ isDeleted: 1, status: 1, depositDate: -1 });
 depositSchema.index({ trxId: 1 }, { sparse: true });
+depositSchema.index({ receiptNo: 1 }, { unique: true, sparse: true });
 depositSchema.index({ depositDate: -1 });
+
+// Refresh cached Mongoose model during Next.js dev hot-reload if new fields are added
+if (mongoose.models.Deposit && !mongoose.models.Deposit.schema.path("receiptNo")) {
+  mongoose.deleteModel("Deposit");
+}
 
 export const DepositModel: Model<IDepositDocument> =
   mongoose.models.Deposit ||
