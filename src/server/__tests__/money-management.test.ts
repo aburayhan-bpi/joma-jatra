@@ -21,6 +21,7 @@ import {
   resolveDepositReceiptNo,
   resolveReturnReceiptNo,
 } from "../../lib/receipt";
+import { computeSavingsProjection } from "../../lib/savingsSimulator";
 import {
   executeRestoreSchema,
   exportSystemBackupSchema,
@@ -1495,5 +1496,51 @@ describe("Domain Zod Validations", () => {
     );
     expect(wavSearchConds).toHaveLength(1);
     expect(wavSearchConds[0].returnType).toBe("DONATED_WAIVER");
+  });
+
+  it("computes private what-if savings projections, boost savings, and target completion accurately", () => {
+    const refDate = new Date("2026-11-30T19:30:00Z"); // 2026-12-01 in Asia/Dhaka
+
+    const proj = computeSavingsProjection({
+      currentBalance: 10000,
+      monthlyAmount: 2000,
+      horizonMonths: 12,
+      boostMonthlyAmount: 500,
+      targetAmount: 50000,
+      referenceDate: refDate,
+    });
+
+    expect(proj.futureContributions).toBe(24000);
+    expect(proj.projectedBalance).toBe(34000);
+    expect(proj.projectedMonthLabel).toBe("Dec 2027");
+    expect(proj.boostedProjectedBalance).toBe(40000);
+    expect(proj.boostExtraGain).toBe(6000);
+    expect(proj.monthsToTarget).toBe(20); // (50000 - 10000) / 2000 = 20
+    expect(proj.estimatedTargetMonthLabel).toBe("Aug 2028");
+    expect(proj.boostedMonthsToTarget).toBe(16); // (50000 - 10000) / 2500 = 16
+    expect(proj.monthsSavedWithBoost).toBe(4);
+    expect(proj.targetAlreadyReached).toBe(false);
+    expect(proj.series[0]?.label).toBe("Now");
+    expect(proj.series[proj.series.length - 1]?.balance).toBe(34000);
+    expect(proj.series[proj.series.length - 1]?.boostedBalance).toBe(40000);
+
+    // Target already reached & zero monthly rate edge cases
+    const reached = computeSavingsProjection({
+      currentBalance: 60000,
+      monthlyAmount: 0,
+      horizonMonths: 12,
+      targetAmount: 50000,
+    });
+    expect(reached.targetAlreadyReached).toBe(true);
+    expect(reached.monthsToTarget).toBeNull();
+
+    const stalled = computeSavingsProjection({
+      currentBalance: -500,
+      monthlyAmount: 0,
+      horizonMonths: 6,
+      targetAmount: 10000,
+    });
+    expect(stalled.startingBalance).toBe(0);
+    expect(stalled.monthsToTarget).toBeNull();
   });
 });

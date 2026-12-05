@@ -74,7 +74,7 @@ const CustomModal = ({
           </button>
         </div>
         {/* flex-auto + min-h-0 ensures scrolling works reliably on older Safari & Android WebViews */}
-        <div className="p-4 sm:p-5 pb-5 min-h-0 flex-auto overflow-y-auto overscroll-contain modal-scroll-body">
+        <div className="p-4 sm:p-5 pb-5 min-h-0 flex-auto overflow-y-auto overflow-x-hidden overscroll-contain modal-scroll-body">
           {children}
         </div>
       </div>

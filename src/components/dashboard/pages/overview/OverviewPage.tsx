@@ -50,6 +50,7 @@ import {
   Sheet,
   ShieldCheck,
   Target,
+  TrendingUp,
   UserMinus,
   Wallet,
   Zap,
@@ -71,6 +72,7 @@ import FundCardInfoModal, { OverviewInfoCardKey } from "./FundCardInfoModal";
 import GroupMissionModal from "./GroupMissionModal";
 import MonthlyDepositBreakdownModal from "./MonthlyDepositBreakdownModal";
 import PersonalGoalModal from "./PersonalGoalModal";
+import SavingsSimulatorModal from "./SavingsSimulatorModal";
 
 function formatWaitingBadge(
   createdAt: string | undefined,
@@ -109,6 +111,7 @@ export default function OverviewPage() {
     useReviewDepositMutation();
 
   const [personalGoalModalOpen, setPersonalGoalModalOpen] = useState(false);
+  const [simulatorOpen, setSimulatorOpen] = useState(false);
   const [groupMissionModalOpen, setGroupMissionModalOpen] = useState(false);
   const [mountNowMs] = useState(() => Date.now());
   const [cashBreakdownOpen, setCashBreakdownOpen] = useState(false);
@@ -240,6 +243,16 @@ export default function OverviewPage() {
                   className="hidden sm:block h-4 w-px bg-border mx-0.5"
                 />
               )}
+            <button
+              type="button"
+              onClick={() => setSimulatorOpen(true)}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-border bg-card text-[11px] font-medium text-foreground hover:text-primary hover:bg-muted transition-colors cursor-pointer whitespace-nowrap"
+              title="Explore private what-if monthly savings projections"
+            >
+              <TrendingUp className="w-3 h-3 text-primary" />
+              Future Simulator
+            </button>
+
             {user?.id && (
               <Link
                 href={`/dashboard/members/${user.id}`}
@@ -1113,6 +1126,15 @@ export default function OverviewPage() {
         onClose={() => setPersonalGoalModalOpen(false)}
         currentGoal={mySavings.personalMonthlyGoal || 0}
         currentMonthLabel={formatMonthLabel(currentMonth.month)}
+      />
+
+      {/* Private What-If Future Savings Simulator Modal */}
+      <SavingsSimulatorModal
+        isOpen={simulatorOpen}
+        onClose={() => setSimulatorOpen(false)}
+        currentBalance={mySavings.netBalance || 0}
+        currentPersonalGoal={mySavings.personalMonthlyGoal || 0}
+        defaultMonthlyTarget={currentMonth.targetAmount || 0}
       />
 
       {/* Shared Group Mission Modal (Admin & Cashier) */}
