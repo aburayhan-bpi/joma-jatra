@@ -55,6 +55,7 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -67,12 +68,27 @@ import {
   YAxis,
 } from "recharts";
 import { toast } from "sonner";
-import DonatedReserveModal from "./DonatedReserveModal";
-import FundCardInfoModal, { OverviewInfoCardKey } from "./FundCardInfoModal";
-import GroupMissionModal from "./GroupMissionModal";
-import MonthlyDepositBreakdownModal from "./MonthlyDepositBreakdownModal";
-import PersonalGoalModal from "./PersonalGoalModal";
-import SavingsSimulatorModal from "./SavingsSimulatorModal";
+import type { OverviewInfoCardKey } from "./FundCardInfoModal";
+
+const DonatedReserveModal = dynamic(() => import("./DonatedReserveModal"), {
+  ssr: false,
+});
+const FundCardInfoModal = dynamic(() => import("./FundCardInfoModal"), {
+  ssr: false,
+});
+const GroupMissionModal = dynamic(() => import("./GroupMissionModal"), {
+  ssr: false,
+});
+const MonthlyDepositBreakdownModal = dynamic(
+  () => import("./MonthlyDepositBreakdownModal"),
+  { ssr: false },
+);
+const PersonalGoalModal = dynamic(() => import("./PersonalGoalModal"), {
+  ssr: false,
+});
+const SavingsSimulatorModal = dynamic(() => import("./SavingsSimulatorModal"), {
+  ssr: false,
+});
 
 function formatWaitingBadge(
   createdAt: string | undefined,

@@ -67,11 +67,9 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
   const currentMonth = monthParam || formatYearMonth(new Date());
   const actorObjectId = toObjectId(actor.id, "actorId");
 
-  // Compute account balances once and reuse inside getGroupFundSummary
-  const accountBalancesMap = await getAllAccountBalances();
-
+  // Run independent dashboard queries in parallel alongside getAllAccountBalances
   const [
-    fundSummary,
+    accountBalancesMap,
     currentMonthStats,
     accounts,
     activeMembersCount,
@@ -85,7 +83,7 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
     myEarliestCurrentDeposit,
     settingsDoc,
   ] = await Promise.all([
-    getGroupFundSummary(accountBalancesMap),
+    getAllAccountBalances(),
     getMonthlyTargetByMonth(currentMonth),
     PaymentAccountModel.find({ isDeleted: false })
       .sort({ method: 1, createdAt: 1 })
@@ -129,6 +127,8 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
       )
       .lean(),
   ]);
+
+  const fundSummary = await getGroupFundSummary(accountBalancesMap);
 
   // Build account-wise and method-wise breakdown
   const accountBalances = accounts.map((acc) => {
@@ -242,33 +242,34 @@ export async function getMonthlyMatrix(params?: {
   const targetFilter = yearPrefix
     ? { month: { $regex: `^${yearPrefix}` } }
     : {};
-  const depositMatch: Record<string, unknown> = {
-    status: "APPROVED",
-    isDeleted: false,
-    ...(yearPrefix ? { month: { $regex: `^${yearPrefix}` } } : {}),
-  };
 
   const userFilter: Record<string, unknown> = params?.includeInactive
     ? {}
     : { status: "ACTIVE", isDeleted: false };
 
-  const [targets, monthlyDepositsAgg, users, settingsDoc] = await Promise.all([
+  // Fetch all-time (memberId, month) deposits once so yearly breakdown + habit streaks share one scan
+  const [targets, allDepositsAgg, users, settingsDoc] = await Promise.all([
     MonthlyTargetModel.find(targetFilter).sort({ month: 1 }).lean(),
     DepositModel.aggregate<{
       _id: { memberId: string; month: string };
       amount: number;
       count: number;
+      minDate: Date;
     }>([
-      { $match: depositMatch },
+      { $match: { status: "APPROVED", isDeleted: false } },
       {
         $group: {
           _id: { memberId: "$memberId", month: "$month" },
           amount: { $sum: "$amount" },
           count: { $sum: 1 },
+          minDate: { $min: "$depositDate" },
         },
       },
     ]),
-    UserModel.find(userFilter).sort({ joinedAt: 1, createdAt: 1 }).lean(),
+    UserModel.find(userFilter)
+      .select("name email profileImage role status isDeleted joinedAt")
+      .sort({ joinedAt: 1, createdAt: 1 })
+      .lean(),
     SystemSettingsModel.findOne({ key: "backup_policy" })
       .select("siteConfig.earlyBirdCutoffDay")
       .lean(),
@@ -289,23 +290,40 @@ export async function getMonthlyMatrix(params?: {
     monthSet.add(currentMonth);
   }
   for (const t of targets) monthSet.add(t.month);
-  for (const row of monthlyDepositsAgg) monthSet.add(row._id.month);
+  for (const row of allDepositsAgg) {
+    if (!yearPrefix || row._id.month.startsWith(yearPrefix)) {
+      monthSet.add(row._id.month);
+    }
+  }
 
   const sortedMonths = Array.from(monthSet).sort();
   const targetMap = new Map(targets.map((t) => [t.month, t]));
 
-  // Aggregate per-month group totals (scoped to displayed members so column sums match footer totals)
+  // Build both yearly matrix breakdown and all-time habit metrics from the single aggregation pass
   const includedMemberIds = new Set(users.map((u) => u._id.toString()));
   const monthCollectedMap = new Map<
     string,
     { collectedAmount: number; depositCount: number }
   >();
   const memberMonthMap = new Map<string, { amount: number; count: number }>();
+  const memberMonthsMap = new Map<string, string[]>();
+  const memberEarliestCurrentDate = new Map<string, Date>();
 
-  for (const row of monthlyDepositsAgg) {
+  for (const row of allDepositsAgg) {
     const memberKey = String(row._id.memberId);
     if (!includedMemberIds.has(memberKey)) continue;
     const monthKey = row._id.month;
+
+    const list = memberMonthsMap.get(memberKey) || [];
+    list.push(monthKey);
+    memberMonthsMap.set(memberKey, list);
+    if (monthKey === currentMonth && row.minDate) {
+      memberEarliestCurrentDate.set(memberKey, row.minDate);
+    }
+
+    if (yearPrefix && !monthKey.startsWith(yearPrefix)) {
+      continue;
+    }
 
     memberMonthMap.set(`${memberKey}::${monthKey}`, {
       amount: roundMoney(row.amount),
@@ -341,40 +359,7 @@ export async function getMonthlyMatrix(params?: {
   });
 
   const userIds = users.map((u) => u._id);
-  const [balancesMap, allHabitAgg] = await Promise.all([
-    getMemberBalancesMap(userIds),
-    // Aggregate all-time (memberId, month, earliest depositDate) so streaks survive year rollovers
-    DepositModel.aggregate<{
-      _id: { memberId: string; month: string };
-      minDate: Date;
-    }>([
-      {
-        $match: {
-          memberId: { $in: userIds },
-          status: "APPROVED",
-          isDeleted: false,
-        },
-      },
-      {
-        $group: {
-          _id: { memberId: "$memberId", month: "$month" },
-          minDate: { $min: "$depositDate" },
-        },
-      },
-    ]),
-  ]);
-
-  const memberMonthsMap = new Map<string, string[]>();
-  const memberEarliestCurrentDate = new Map<string, Date>();
-  for (const h of allHabitAgg) {
-    const mId = String(h._id.memberId);
-    const list = memberMonthsMap.get(mId) || [];
-    list.push(h._id.month);
-    memberMonthsMap.set(mId, list);
-    if (h._id.month === currentMonth && h.minDate) {
-      memberEarliestCurrentDate.set(mId, h.minDate);
-    }
-  }
+  const balancesMap = await getMemberBalancesMap(userIds);
 
   const rows = users.map((u) => {
     const userId = u._id.toString();

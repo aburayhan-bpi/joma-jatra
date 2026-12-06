@@ -104,12 +104,12 @@ export default function MonthlySheetPage() {
     );
   }, [matrix?.rows, memberSearch]);
 
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     if (!matrix || matrix.rows.length === 0) {
       toast.error("No data available to export");
       return;
     }
-    exportMonthlyMatrixExcel(matrix, year, siteConfig);
+    await exportMonthlyMatrixExcel(matrix, year, siteConfig);
     toast.success("Excel statement downloaded");
   };
 

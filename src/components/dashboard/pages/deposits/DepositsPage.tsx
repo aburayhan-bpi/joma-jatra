@@ -10,10 +10,9 @@ import PageHeader from "@/components/shared/PageHeader";
 import ProofPreviewModal, {
   ProofPreviewData,
 } from "@/components/shared/ProofPreviewModal";
-import ReceiptModal, {
-  ReceiptModalData,
-} from "@/components/shared/ReceiptModal";
+import type { ReceiptModalData } from "@/components/shared/ReceiptModal";
 import StatusPill from "@/components/shared/StatusPill";
+import dynamic from "next/dynamic";
 import { resolveDepositReceiptNo } from "@/lib/receipt";
 import { useGetPaymentAccountsQuery } from "@/redux/api/accounts/accountsApi";
 import {
@@ -56,6 +55,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import DepositFormModal from "./DepositFormModal";
 import ReviewDepositModal from "./ReviewDepositModal";
+
+const ReceiptModal = dynamic(() => import("@/components/shared/ReceiptModal"), {
+  ssr: false,
+});
 
 /**
  * Deposits Ledger Page (/dashboard/deposits)

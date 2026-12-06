@@ -30,7 +30,7 @@ import { logActivity } from "../activity-logs/activity-log.service";
 import { DepositModel } from "../deposits/deposit.model";
 import { DEFAULT_SITE_CONFIG } from "@/lib/site-config";
 import { UserModel } from "../members/user.model";
-import { getPublicSiteConfig } from "../system/site-config.service";
+import { getSiteConfigCachedOrDirect } from "../system/site-config.service";
 import { SystemSettingsModel } from "../system/system-settings.model";
 import {
   INotificationCampaignDocument,
@@ -507,7 +507,7 @@ async function getPushBrandContext(): Promise<{
   iconUrl: string;
 }> {
   try {
-    const cfg = await getPublicSiteConfig();
+    const cfg = await getSiteConfigCachedOrDirect();
     const brandName =
       cfg.shortName?.trim() || cfg.siteName?.trim() || DEFAULT_SITE_CONFIG.siteName;
     const iconUrl =

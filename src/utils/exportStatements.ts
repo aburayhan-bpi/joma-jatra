@@ -3,8 +3,8 @@ import {
   IMemberAuditTrailEntry,
   IMonthlyMatrixData,
 } from "@/types/global";
-import jsPDF from "jspdf";
-import * as XLSX from "xlsx";
+import type jsPDF from "jspdf";
+import type * as XLSX from "xlsx";
 import { formatDate } from "./formatDate";
 import { formatMonthLabel, roundCurrency } from "./formatMoney";
 
@@ -599,7 +599,10 @@ export function computeExcelColumnWidths(
  * Builds an Excel worksheet with merged top banner rows, auto-fitted column
  * widths, and proportional row heights for multi-line cells.
  */
+type XlsxModule = typeof import("xlsx");
+
 function buildAutoSizedWorksheet(
+  xlsx: XlsxModule,
   aoa: unknown[][],
   headerRowIndex: number,
   colCount: number,
@@ -613,7 +616,7 @@ function buildAutoSizedWorksheet(
         ),
   );
 
-  const ws = XLSX.utils.aoa_to_sheet(preparedAoa);
+  const ws = xlsx.utils.aoa_to_sheet(preparedAoa);
   ws["!cols"] = computeExcelColumnWidths(preparedAoa, headerRowIndex);
   ws["!rows"] = preparedAoa.map((row) => {
     const maxLines = row.reduce<number>((max, cell) => {
@@ -635,11 +638,12 @@ function buildAutoSizedWorksheet(
 /**
  * Exports the Member × Month flexible savings matrix to an Excel (.xlsx) file.
  */
-export function exportMonthlyMatrixExcel(
+export async function exportMonthlyMatrixExcel(
   matrix: IMonthlyMatrixData,
   yearLabel = "All",
   brand?: ExportBrandConfig,
 ) {
+  const xlsx = await import("xlsx");
   const resolvedBrand = resolveExportBrand(brand);
   const filePrefix = makeFilePrefix(resolvedBrand.siteName);
   const meta = getExportTimeMeta();
@@ -695,7 +699,13 @@ export function exportMonthlyMatrixExcel(
     headers,
     ...rows,
   ];
-  const worksheet = buildAutoSizedWorksheet(sheetAoa, 3, headers.length, [0, 1]);
+  const worksheet = buildAutoSizedWorksheet(
+    xlsx,
+    sheetAoa,
+    3,
+    headers.length,
+    [0, 1],
+  );
   // Keep SL. column compact
   if (worksheet["!cols"]?.[0]) worksheet["!cols"][0] = { wch: 6 };
 
@@ -724,6 +734,7 @@ export function exportMonthlyMatrixExcel(
     ...targetRows,
   ];
   const targetsSheet = buildAutoSizedWorksheet(
+    xlsx,
     targetsAoa,
     3,
     targetHeaders.length,
@@ -731,10 +742,10 @@ export function exportMonthlyMatrixExcel(
   );
   if (targetsSheet["!cols"]?.[0]) targetsSheet["!cols"][0] = { wch: 6 };
 
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Monthly Savings");
-  XLSX.utils.book_append_sheet(workbook, targetsSheet, "Monthly Targets");
-  XLSX.writeFile(
+  const workbook = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(workbook, worksheet, "Monthly Savings");
+  xlsx.utils.book_append_sheet(workbook, targetsSheet, "Monthly Targets");
+  xlsx.writeFile(
     workbook,
     `${filePrefix}_Monthly_Sheet_${yearLabel}_${meta.fileDate}.xlsx`,
   );
@@ -750,13 +761,14 @@ export async function exportMonthlyMatrixPdf(
 ) {
   const resolvedBrand = resolveExportBrand(brand);
   const filePrefix = makeFilePrefix(resolvedBrand.siteName);
-  const [, logoDataUrl] = await Promise.all([
+  const [, logoDataUrl, { default: JsPdfCtor }] = await Promise.all([
     waitForDocumentFonts(),
     loadBrandLogoDataUrl(resolvedBrand.iconLogoUrl),
+    import("jspdf"),
   ]);
 
   const meta = getExportTimeMeta();
-  const doc = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
+  const doc = new JsPdfCtor({ orientation: "landscape", unit: "pt", format: "a4" });
   const drawText = createPdfTextDrawer(doc);
   const marginX = 36;
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -1001,11 +1013,12 @@ export async function exportMonthlyMatrixPdf(
 /**
  * Exports a single member's complete Audit Trail to Excel (.xlsx).
  */
-export function exportMemberAuditExcel(
+export async function exportMemberAuditExcel(
   member: IMember,
   entries: IMemberAuditTrailEntry[],
   brand?: ExportBrandConfig,
 ) {
+  const xlsx = await import("xlsx");
   const resolvedBrand = resolveExportBrand(brand);
   const filePrefix = makeFilePrefix(resolvedBrand.siteName);
   const meta = getExportTimeMeta();
@@ -1061,13 +1074,19 @@ export function exportMemberAuditExcel(
     ...rows,
   ];
 
-  const ws = buildAutoSizedWorksheet(sheetAoa, 4, headers.length, [0, 1, 2]);
+  const ws = buildAutoSizedWorksheet(
+    xlsx,
+    sheetAoa,
+    4,
+    headers.length,
+    [0, 1, 2],
+  );
   if (ws["!cols"]?.[0]) ws["!cols"][0] = { wch: 6 };
 
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Audit Trail");
+  const wb = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(wb, ws, "Audit Trail");
   const safeName = member.name.replace(/\s+/g, "_");
-  XLSX.writeFile(
+  xlsx.writeFile(
     wb,
     `${filePrefix}_${safeName}_Statement_${meta.fileDate}.xlsx`,
   );
@@ -1084,13 +1103,14 @@ export async function exportMemberAuditPdf(
 ) {
   const resolvedBrand = resolveExportBrand(brand);
   const filePrefix = makeFilePrefix(resolvedBrand.siteName);
-  const [, logoDataUrl] = await Promise.all([
+  const [, logoDataUrl, { default: JsPdfCtor }] = await Promise.all([
     waitForDocumentFonts(),
     loadBrandLogoDataUrl(resolvedBrand.iconLogoUrl),
+    import("jspdf"),
   ]);
 
   const meta = getExportTimeMeta();
-  const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
+  const doc = new JsPdfCtor({ orientation: "portrait", unit: "pt", format: "a4" });
   const drawText = createPdfTextDrawer(doc);
   const marginX = 36;
   const pageWidth = doc.internal.pageSize.getWidth();

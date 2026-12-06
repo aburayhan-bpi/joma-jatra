@@ -10,10 +10,9 @@ import LedgerStatCard from "@/components/shared/LedgerStatCard";
 import ProofPreviewModal, {
   ProofPreviewData,
 } from "@/components/shared/ProofPreviewModal";
-import ReceiptModal, {
-  ReceiptModalData,
-} from "@/components/shared/ReceiptModal";
+import type { ReceiptModalData } from "@/components/shared/ReceiptModal";
 import StatusPill from "@/components/shared/StatusPill";
+import dynamic from "next/dynamic";
 import { useSiteConfig } from "@/hooks/useSiteConfig";
 import {
   useGetMemberAuditTrailQuery,
@@ -51,6 +50,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+
+const ReceiptModal = dynamic(() => import("@/components/shared/ReceiptModal"), {
+  ssr: false,
+});
 
 /**
  * Formats a `changes: { before, after }` object into concise readable diffs.
@@ -159,7 +162,7 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
 
       const fullEntries = res.data || entries;
       if (format === "excel") {
-        exportMemberAuditExcel(member, fullEntries, siteConfig);
+        await exportMemberAuditExcel(member, fullEntries, siteConfig);
         toast.success("Complete member Excel statement downloaded");
       } else {
         await exportMemberAuditPdf(member, fullEntries, siteConfig);

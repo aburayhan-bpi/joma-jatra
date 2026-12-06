@@ -48,15 +48,28 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import ResetTestDataModal from "../overview/ResetTestDataModal";
-import CreateSnapshotModal from "./CreateSnapshotModal";
-import ExportBackupModal from "./ExportBackupModal";
-import RestoreBackupModal from "./RestoreBackupModal";
 import SiteConfigTab from "./SiteConfigTab";
-import SystemGuideModal from "./SystemGuideModal";
+
+const ResetTestDataModal = dynamic(
+  () => import("../overview/ResetTestDataModal"),
+  { ssr: false },
+);
+const CreateSnapshotModal = dynamic(() => import("./CreateSnapshotModal"), {
+  ssr: false,
+});
+const ExportBackupModal = dynamic(() => import("./ExportBackupModal"), {
+  ssr: false,
+});
+const RestoreBackupModal = dynamic(() => import("./RestoreBackupModal"), {
+  ssr: false,
+});
+const SystemGuideModal = dynamic(() => import("./SystemGuideModal"), {
+  ssr: false,
+});
 
 function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined) return "N/A";

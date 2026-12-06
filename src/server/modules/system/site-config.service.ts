@@ -47,6 +47,18 @@ export const getCachedSiteConfig = unstable_cache(
 );
 
 /**
+ * Safely returns cached site config inside Next.js App Router runtime,
+ * falling back to direct DB read outside Next.js (e.g. unit tests or CLI scripts).
+ */
+export async function getSiteConfigCachedOrDirect(): Promise<ISiteConfig> {
+  try {
+    return await getCachedSiteConfig();
+  } catch {
+    return getPublicSiteConfig();
+  }
+}
+
+/**
  * Shared guard enforced on new deposit & return creation when Audit Freeze is enabled.
  */
 export async function assertSubmissionsNotFrozen(actorRole?: string) {

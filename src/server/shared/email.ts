@@ -2,7 +2,7 @@ import { DEFAULT_SITE_CONFIG } from "@/lib/site-config";
 import type { ISiteConfig } from "@/types/global";
 import nodemailer from "nodemailer";
 import { serverEnv } from "../core/env";
-import { getPublicSiteConfig } from "../modules/system/site-config.service";
+import { getSiteConfigCachedOrDirect } from "../modules/system/site-config.service";
 
 export interface EmailAttachment {
   filename: string;
@@ -94,7 +94,7 @@ export function applySiteBrandingToEmail(
 export async function sendEmail(options: SendEmailOptions): Promise<boolean> {
   let siteConfig: ISiteConfig = DEFAULT_SITE_CONFIG;
   try {
-    siteConfig = await getPublicSiteConfig();
+    siteConfig = await getSiteConfigCachedOrDirect();
   } catch {
     // Non-fatal fallback so emails still send if DB lookup fails unexpectedly
   }

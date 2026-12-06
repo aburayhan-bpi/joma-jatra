@@ -13,10 +13,6 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
-        hostname: "ik.imagekit.io",
-      },
-      {
-        protocol: "https",
         hostname: "res.cloudinary.com",
       },
       {
@@ -36,6 +32,10 @@ const nextConfig: NextConfig = {
         hostname: "lh3.googleusercontent.com",
       },
     ],
+    formats: ["image/avif", "image/webp"],
+  },
+  experimental: {
+    optimizePackageImports: ["lucide-react", "recharts"],
   },
   compiler: {
     removeConsole: process.env.NODE_ENV === "production",

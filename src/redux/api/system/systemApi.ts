@@ -98,6 +98,7 @@ const systemApi = baseApi.injectEndpoints({
         "Charges",
         "ActivityLogs",
         "Dashboard",
+        "SiteConfig",
       ],
     }),
     deleteSystemBackup: builder.mutation<ISoftDeleteResponse, string>({
@@ -117,6 +118,7 @@ const systemApi = baseApi.injectEndpoints({
     getSiteConfig: builder.query<ISiteConfigResponse, void>({
       query: () => "/site-config",
       providesTags: ["SiteConfig"],
+      keepUnusedDataFor: 600,
     }),
     updateSiteConfig: builder.mutation<
       ISiteConfigResponse,

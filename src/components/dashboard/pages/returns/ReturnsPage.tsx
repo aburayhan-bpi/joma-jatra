@@ -10,10 +10,9 @@ import PageHeader from "@/components/shared/PageHeader";
 import ProofPreviewModal, {
   ProofPreviewData,
 } from "@/components/shared/ProofPreviewModal";
-import ReceiptModal, {
-  ReceiptModalData,
-} from "@/components/shared/ReceiptModal";
+import type { ReceiptModalData } from "@/components/shared/ReceiptModal";
 import StatusPill from "@/components/shared/StatusPill";
+import dynamic from "next/dynamic";
 import { resolveReturnReceiptNo } from "@/lib/receipt";
 import {
   useDeleteReturnMutation,
@@ -54,6 +53,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import ReturnFormModal from "./ReturnFormModal";
 import ReviewReturnModal from "./ReviewReturnModal";
+
+const ReceiptModal = dynamic(() => import("@/components/shared/ReceiptModal"), {
+  ssr: false,
+});
 
 /**
  * Returns & Settlements Ledger Page (/dashboard/returns)
