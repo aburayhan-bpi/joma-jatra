@@ -27,6 +27,7 @@ import { getApiErrorMessage } from "@/utils/formatMoney";
 import useSetParamsForPagination from "@/utils/setParamsForPagination";
 import {
   AlertTriangle,
+  ArrowLeftRight,
   BookOpen,
   CheckCircle2,
   Clock,
@@ -37,9 +38,11 @@ import {
   HardDrive,
   Lock,
   Mail,
+  Monitor,
   RefreshCw,
   RotateCcw,
   SearchX,
+  Server,
   Settings2,
   ShieldAlert,
   ShieldCheck,
@@ -398,6 +401,93 @@ export default function SystemManagementPage() {
                 </p>
               </div>
             </div>
+
+            {health.topology && (
+              <div className="rounded border border-border bg-muted/20 px-3 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+                  {/* Hop 1: User Browser */}
+                  <div
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-border bg-card shadow-2xs"
+                    title={
+                      health.topology.client.edgePop
+                        ? `Vercel Edge POP: ${health.topology.client.edgePop}`
+                        : "Connected Browser"
+                    }
+                  >
+                    <Monitor className="w-3.5 h-3.5 text-[#285a84] shrink-0" />
+                    <span className="text-muted-foreground">Browser:</span>
+                    <span className="font-semibold text-foreground">
+                      {health.topology.client.label}
+                    </span>
+                  </div>
+
+                  {/* Connector 1 <-> 2 */}
+                  <div className="inline-flex items-center gap-1 text-[11px] font-mono text-muted-foreground px-0.5">
+                    <span className="hidden sm:inline-block w-4 border-t border-dashed border-border" />
+                    <ArrowLeftRight className="w-3 h-3 text-primary shrink-0" />
+                    <span className="hidden sm:inline-block w-4 border-t border-dashed border-border" />
+                  </div>
+
+                  {/* Hop 2: App Server */}
+                  <div
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#cce3d8] bg-[#f4faf7] shadow-2xs"
+                    title={`${health.topology.appServer.platform} • ${health.topology.appServer.fluidCompute ? "Fluid Compute" : "Node Runtime"} (${health.topology.appServer.environment})`}
+                  >
+                    <Server className="w-3.5 h-3.5 text-[#046c4e] shrink-0" />
+                    <span className="text-muted-foreground">
+                      {health.topology.appServer.platform}:
+                    </span>
+                    <span className="font-semibold text-foreground">
+                      {health.topology.appServer.regionCode === "localhost"
+                        ? "localhost (Dev)"
+                        : health.topology.appServer.regionLabel}
+                    </span>
+                  </div>
+
+                  {/* Connector 2 <-> 3 with live ping */}
+                  <div className="inline-flex items-center gap-1 text-[11px] font-mono">
+                    <span className="hidden sm:inline-block w-3 border-t border-dashed border-primary/40" />
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold whitespace-nowrap">
+                      <ArrowLeftRight className="w-3 h-3 shrink-0" />
+                      {health.latencyMs} ms
+                    </span>
+                    <span className="hidden sm:inline-block w-3 border-t border-dashed border-primary/40" />
+                  </div>
+
+                  {/* Hop 3: MongoDB Server */}
+                  <div
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-[#d4dced] bg-[#f5f7fc] shadow-2xs"
+                    title={`${health.topology.database.provider} • ${health.topology.database.nodesCount || "?"} nodes • ${health.dbName}`}
+                  >
+                    <Database className="w-3.5 h-3.5 text-[#3b5284] shrink-0" />
+                    <span className="text-muted-foreground">
+                      MongoDB ({health.topology.database.provider}):
+                    </span>
+                    <span className="font-semibold text-foreground">
+                      {health.topology.database.regionLabel}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Co-location badge */}
+                <div className="shrink-0">
+                  {health.topology.coLocated === true ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-[#046c4e] text-[11px] font-medium">
+                      <CheckCircle2 className="w-3 h-3" />
+                      Same Region
+                    </span>
+                  ) : health.topology.coLocated === false ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-amber-200 bg-amber-50 text-amber-800 text-[11px] font-medium">
+                      Cross-Region
+                    </span>
+                  ) : health.topology.appServer.platform === "Local Node.js" ? (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded border border-border bg-card text-muted-foreground text-[11px] font-medium">
+                      Local Dev
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
               <span className="font-medium text-muted-foreground mr-1">

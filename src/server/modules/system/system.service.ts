@@ -43,6 +43,7 @@ import {
 import { SystemBackupModel } from "./system-backup.model";
 import { SystemSettingsModel } from "./system-settings.model";
 import { invalidateSiteConfigCache } from "./site-config.service";
+import { resolveRuntimeTopology } from "./runtime-topology";
 
 const COLLECTION_MODELS: Record<
   BackupCollectionKey,
@@ -170,7 +171,7 @@ async function pruneAutoSnapshots(retentionCount: number) {
  * Returns read-only live database health metrics, collection counts, storage usage,
  * masked host info (zero secret exposure), and current Auto-Backup policy.
  */
-export async function getSystemOverview() {
+export async function getSystemOverview(requestHeaders?: Headers | null) {
   await connectDB();
 
   const db = mongoose.connection.db;
@@ -181,6 +182,18 @@ export async function getSystemOverview() {
     connected = true;
   }
   const latencyMs = Date.now() - start;
+
+  let helloDoc: Record<string, unknown> | null = null;
+  if (db) {
+    try {
+      helloDoc = (await db.admin().command({ hello: 1 })) as Record<
+        string,
+        unknown
+      >;
+    } catch {
+      // Non-fatal: topology still resolves gracefully from host + runtime env
+    }
+  }
 
   let storage: ISystemHealthSummary["storage"] = {
     dataSizeBytes: null,
@@ -208,11 +221,18 @@ export async function getSystemOverview() {
     getOrInitPolicyDoc(),
   ]);
 
+  const maskedHost = maskMongoHost(serverEnv.mongodbUri);
+  const topology = resolveRuntimeTopology({
+    headers: requestHeaders,
+    helloDoc,
+    maskedHost,
+  });
+
   const health: ISystemHealthSummary = {
     connected,
     latencyMs,
     dbName: db?.databaseName || "jomajatra",
-    maskedHost: maskMongoHost(serverEnv.mongodbUri),
+    maskedHost,
     collections,
     storage,
     cronConfigured: Boolean(process.env.CRON_SECRET?.trim()),
@@ -220,6 +240,7 @@ export async function getSystemOverview() {
       serverEnv.smtpHost && serverEnv.smtpUser && serverEnv.smtpPass,
     ),
     checkedAt: new Date().toISOString(),
+    topology,
   };
 
   return {

@@ -22,6 +22,7 @@ import {
   resolveReturnReceiptNo,
 } from "../../lib/receipt";
 import { computeSavingsProjection } from "../../lib/savingsSimulator";
+import { resolveRuntimeTopology } from "../modules/system/runtime-topology";
 import {
   executeRestoreSchema,
   exportSystemBackupSchema,
@@ -1542,5 +1543,60 @@ describe("Domain Zod Validations", () => {
     });
     expect(stalled.startingBalance).toBe(0);
     expect(stalled.monthsToTarget).toBeNull();
+  });
+
+  it("resolves dynamic client, Vercel, and MongoDB server topology accurately across environments", () => {
+    const coLocatedHeaders = new Headers({
+      "x-vercel-ip-city": "Dhaka",
+      "x-vercel-ip-country": "BD",
+      "x-vercel-id": "dac1::bom1::12345-abc",
+    });
+
+    const prodTopology = resolveRuntimeTopology({
+      headers: coLocatedHeaders,
+      env: { VERCEL: "1", VERCEL_ENV: "production", VERCEL_REGION: "bom1" },
+      helloDoc: {
+        isWritablePrimary: true,
+        hosts: ["n1:27017", "n2:27017", "n3:27017"],
+        tags: { provider: "AWS", region: "AP_SOUTH_1" },
+      },
+      maskedHost: "***@cluster0.pw1gp.mongodb.net",
+    });
+
+    expect(prodTopology.client.label).toBe("Dhaka, BD");
+    expect(prodTopology.client.edgePop).toBe("dac1");
+    expect(prodTopology.appServer.platform).toBe("Vercel");
+    expect(prodTopology.appServer.regionCode).toBe("bom1");
+    expect(prodTopology.appServer.fluidCompute).toBe(true);
+    expect(prodTopology.database.provider).toBe("AWS");
+    expect(prodTopology.database.regionCode).toBe("ap-south-1");
+    expect(prodTopology.database.nodesCount).toBe(3);
+    expect(prodTopology.coLocated).toBe(true);
+
+    const crossRegion = resolveRuntimeTopology({
+      headers: new Headers({ host: "joma-jatra.vercel.app" }),
+      env: { VERCEL: "1", VERCEL_ENV: "production", VERCEL_REGION: "iad1" },
+      helloDoc: {
+        isWritablePrimary: true,
+        hosts: ["n1:27017", "n2:27017", "n3:27017"],
+        tags: { provider: "AWS", region: "AP_SOUTH_1" },
+      },
+      maskedHost: "***@cluster0.pw1gp.mongodb.net",
+    });
+    expect(crossRegion.coLocated).toBe(false);
+
+    const localDev = resolveRuntimeTopology({
+      headers: new Headers({ host: "localhost:3000" }),
+      env: { NODE_ENV: "development" },
+      helloDoc: {
+        isWritablePrimary: true,
+        hosts: ["n1:27017", "n2:27017", "n3:27017"],
+      },
+      maskedHost: "***@cluster0.pw1gp.mongodb.net",
+    });
+    expect(localDev.client.label).toBe("Local Browser (localhost)");
+    expect(localDev.appServer.platform).toBe("Local Node.js");
+    expect(localDev.database.regionLabel).toBe("Replica Set (3 nodes)");
+    expect(localDev.coLocated).toBeNull();
   });
 });

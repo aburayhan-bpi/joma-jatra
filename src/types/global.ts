@@ -848,6 +848,31 @@ export interface ISystemBackupCounts {
   activityLogs: number;
 }
 
+export interface ISystemHealthTopology {
+  client: {
+    label: string;
+    city: string | null;
+    country: string | null;
+    edgePop: string | null;
+  };
+  appServer: {
+    platform: "Vercel" | "Local Node.js";
+    environment: string;
+    regionCode: string | null;
+    regionLabel: string;
+    cloudRegionKey: string | null;
+    fluidCompute: boolean;
+  };
+  database: {
+    provider: string;
+    regionCode: string | null;
+    regionLabel: string;
+    nodesCount: number | null;
+    isPrimary: boolean;
+  };
+  coLocated: boolean | null;
+}
+
 export interface ISystemHealthSummary {
   connected: boolean;
   latencyMs: number;
@@ -862,6 +887,7 @@ export interface ISystemHealthSummary {
   cronConfigured: boolean;
   smtpConfigured: boolean;
   checkedAt: string;
+  topology?: ISystemHealthTopology;
 }
 
 export interface ISystemBackupPolicy {

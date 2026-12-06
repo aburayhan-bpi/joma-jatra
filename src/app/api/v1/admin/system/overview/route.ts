@@ -5,7 +5,7 @@ import { getSystemOverview } from "@/server/modules/system/system.service";
 
 export const GET = withErrorHandler(async (req) => {
   await requireAuth(req, ["ADMIN"]);
-  const data = await getSystemOverview();
+  const data = await getSystemOverview(req.headers);
 
   return sendResponse({
     statusCode: 200,
