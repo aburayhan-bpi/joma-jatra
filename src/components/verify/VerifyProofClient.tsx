@@ -199,7 +199,7 @@ function ReceiptVerificationCard({ result }: { result: IVerifyReceiptResult }) {
             <span className="font-medium text-foreground text-right min-w-0 break-words">
               {record.verifiedByName
                 ? `${record.verifiedByName}${record.verifiedByRole ? ` (${record.verifiedByRole})` : ""}`
-                : `${record.verifiedByRole} Officer`}
+                : `Authorized ${record.verifiedByRole} Officer`}
             </span>
           </div>
         )}
@@ -356,14 +356,18 @@ function StatementVerificationCard({
               </span>
             </div>
             <p className="text-muted-foreground leading-relaxed">{live.note}</p>
-            {!live.matchesLiveLedger && (
-              <p className="font-money font-semibold pt-1 text-foreground">
-                Current Live Net: {formatTaka(live.liveNetBalance)} (Saved{" "}
-                {formatTaka(live.liveTotalDeposited)} &middot; Returned{" "}
-                {formatTaka(live.liveTotalReturned)} &middot; Charges{" "}
-                {formatTaka(live.liveTotalCharges)})
-              </p>
-            )}
+            {!live.matchesLiveLedger &&
+              live.liveNetBalance !== undefined &&
+              live.liveTotalDeposited !== undefined &&
+              live.liveTotalReturned !== undefined &&
+              live.liveTotalCharges !== undefined && (
+                <p className="font-money font-semibold pt-1 text-foreground">
+                  Current Live Net: {formatTaka(live.liveNetBalance)} (Saved{" "}
+                  {formatTaka(live.liveTotalDeposited)} &middot; Returned{" "}
+                  {formatTaka(live.liveTotalReturned)} &middot; Charges{" "}
+                  {formatTaka(live.liveTotalCharges)})
+                </p>
+              )}
           </div>
         )}
       </div>

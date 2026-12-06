@@ -68,6 +68,7 @@ function buildTamperedReceiptResponse(receiptNo: string): IVerifyReceiptResult {
  */
 async function verifyStatementProof(
   stmtToken: string,
+  isAuthenticated: boolean,
 ): Promise<IVerifyStatementResult> {
   const verification = verifyStatementToken(stmtToken);
   if (!verification.ok) {
@@ -100,13 +101,19 @@ async function verifyStatementProof(
 
         liveComparison = {
           matchesLiveLedger: matchesLive,
-          liveTotalDeposited: liveBalance.totalDeposited,
-          liveTotalReturned: liveBalance.totalReturned,
-          liveTotalCharges: liveBalance.totalCharges,
-          liveNetBalance: liveBalance.netBalance,
+          ...(isAuthenticated
+            ? {
+                liveTotalDeposited: liveBalance.totalDeposited,
+                liveTotalReturned: liveBalance.totalReturned,
+                liveTotalCharges: liveBalance.totalCharges,
+                liveNetBalance: liveBalance.netBalance,
+              }
+            : {}),
           note: matchesLive
             ? "Certified statement totals match the current live member ledger."
-            : "This statement was authentic when exported; newer approved transactions have since updated the live ledger.",
+            : isAuthenticated
+              ? "This statement was authentic when exported; newer approved transactions have since updated the live ledger."
+              : "This statement was authentic when exported; newer approved transactions have updated the live ledger. Sign in as a member to view updated live balances.",
         };
       }
     } catch {
@@ -169,22 +176,30 @@ async function verifyStatementProof(
         payload.yr === "All"
           ? "All Years Group Savings Ledger"
           : `${payload.yr} Group Savings Ledger`,
-      subtitle: `${payload.mc} member${payload.mc === 1 ? "" : "s"} included${payload.inc ? " (including inactive/former)" : ""}`,
+      subtitle: isAuthenticated
+        ? `${payload.mc} member${payload.mc === 1 ? "" : "s"} included${payload.inc ? " (including inactive/former)" : ""}`
+        : "Official Group Savings Summary Snapshot",
       totalDeposited: payload.dp,
       totalReturned: payload.rt,
       totalCharges: payload.ch,
       netBalance: payload.nb,
-      memberCount: payload.mc,
+      ...(isAuthenticated ? { memberCount: payload.mc } : {}),
     },
     liveComparison: {
       matchesLiveLedger: matchesLive,
-      liveTotalDeposited: liveDeposited,
-      liveTotalReturned: liveReturned,
-      liveTotalCharges: liveCharges,
-      liveNetBalance: liveNet,
+      ...(isAuthenticated
+        ? {
+            liveTotalDeposited: liveDeposited,
+            liveTotalReturned: liveReturned,
+            liveTotalCharges: liveCharges,
+            liveNetBalance: liveNet,
+          }
+        : {}),
       note: matchesLive
         ? "Certified group statement totals match the current live ledger."
-        : "This statement was authentic when exported; newer approved transactions have since updated the live ledger.",
+        : isAuthenticated
+          ? "This statement was authentic when exported; newer approved transactions have since updated the live ledger."
+          : "This statement was authentic when exported; newer approved transactions have updated the live ledger. Sign in as a member to inspect current live totals.",
     },
   };
 }
@@ -377,7 +392,7 @@ async function verifyReceiptProof(params: {
         : matched.kind === "WAIVER"
           ? "Ledger Waiver"
           : null,
-      verifiedByName: revealUnmasked ? matched.reviewedByName : null,
+      verifiedByName: params.isAuthenticated ? matched.reviewedByName : null,
       verifiedByRole: matched.reviewedByRole,
     },
   };
@@ -395,7 +410,7 @@ export async function verifyPublicProof(params: {
 }) {
   const cleanStmt = params.stmt?.trim();
   if (cleanStmt) {
-    return verifyStatementProof(cleanStmt);
+    return verifyStatementProof(cleanStmt, params.isAuthenticated);
   }
 
   const cleanRef = params.ref?.trim();

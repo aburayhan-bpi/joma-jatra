@@ -1254,10 +1254,10 @@ export interface IVerifyStatementResult {
   };
   liveComparison?: {
     matchesLiveLedger: boolean;
-    liveTotalDeposited: number;
-    liveTotalReturned: number;
-    liveTotalCharges: number;
-    liveNetBalance: number;
+    liveTotalDeposited?: number;
+    liveTotalReturned?: number;
+    liveTotalCharges?: number;
+    liveNetBalance?: number;
     note: string;
   } | null;
 }
