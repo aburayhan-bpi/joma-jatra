@@ -200,3 +200,70 @@ export function buildLegacyReceiptSearchConditions(
 
   return [];
 }
+
+const CANONICAL_RECEIPT_REF_REGEX = /^(DEP|PAY|WAV)-\d{8}-[A-F0-9]{6}$/;
+
+/**
+ * Validates whether a user-entered string matches JomaJatra's canonical receipt format
+ * (`DEP-YYYYMMDD-XXXXXX`, `PAY-YYYYMMDD-XXXXXX`, or `WAV-YYYYMMDD-XXXXXX`).
+ */
+export function isValidCanonicalReceiptRef(ref?: string | null): boolean {
+  if (!ref) return false;
+  return CANONICAL_RECEIPT_REF_REGEX.test(ref.trim().toUpperCase());
+}
+
+/**
+ * Builds the canonical verification route path for a verified deposit or payout voucher.
+ */
+export function buildReceiptVerifyPath(
+  receiptNo: string,
+  sig?: string | null,
+): string {
+  const params = new URLSearchParams({ ref: receiptNo.trim().toUpperCase() });
+  const cleanSig = sig?.trim().toUpperCase();
+  if (cleanSig) {
+    params.set("sig", cleanSig);
+  }
+  return `/verify?${params.toString()}`;
+}
+
+/**
+ * Builds the canonical verification route path for a signed statement snapshot PDF.
+ */
+export function buildStatementVerifyPath(statementToken: string): string {
+  const params = new URLSearchParams({ stmt: statementToken.trim() });
+  return `/verify?${params.toString()}`;
+}
+
+/**
+ * Extracts the compact 16-char HMAC seal suffix from a signed statement token.
+ */
+export function extractStatementSealShort(
+  statementToken?: string | null,
+): string | null {
+  if (!statementToken) return null;
+  const parts = statementToken.trim().split(".");
+  if (parts.length !== 2 || !parts[1]) return null;
+  return parts[1].toUpperCase();
+}
+
+/**
+ * Masks a member's full name for unauthenticated receipt lookups performed without
+ * a cryptographic QR seal (prevents public name scraping while letting holders confirm).
+ */
+export function maskHolderName(rawName?: string | null): string {
+  const trimmed = rawName?.trim();
+  if (!trimmed) return "Member";
+
+  return trimmed
+    .split(/\s+/)
+    .map((part) => {
+      const chars = Array.from(part);
+      if (chars.length <= 1) return "*";
+      if (chars.length === 2) return `${chars[0]}*`;
+      const visible = chars.slice(0, 2).join("");
+      const hiddenCount = Math.min(5, Math.max(2, chars.length - 2));
+      return `${visible}${"*".repeat(hiddenCount)}`;
+    })
+    .join(" ");
+}

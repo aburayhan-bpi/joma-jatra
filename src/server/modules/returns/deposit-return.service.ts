@@ -1,6 +1,7 @@
 import {
   buildCanonicalReceiptNo,
   buildLegacyReceiptSearchConditions,
+  resolveReturnReceiptNo,
 } from "@/lib/receipt";
 import { PaymentMethodType, ReturnType } from "@/types/backend";
 import mongoose from "mongoose";
@@ -26,6 +27,7 @@ import {
 } from "@/utils/custodyPolicy";
 import { safeSendEmail } from "../../shared/email";
 import { buildReturnReceiptEmail } from "../../shared/email-templates";
+import { signReceiptVerification } from "../../shared/verification-seal";
 import {
   normalizeTrxId,
   resolveTransactionDate,
@@ -51,6 +53,48 @@ export interface ListReturnsParams {
   returnType?: string;
   paymentMethod?: string;
   onlyDeleted?: boolean;
+}
+
+function serializeReturnVerification<
+  T extends {
+    _id: { toString(): string };
+    memberId: unknown;
+    amount: number;
+    payoutFee?: number;
+    returnDate: Date | string;
+    returnType?: string | null;
+    status: string;
+    receiptNo?: string | null;
+  },
+>(record: T) {
+  const resolvedReceiptNo = resolveReturnReceiptNo(record);
+  const rawMember = record.memberId;
+  const memberIdStr =
+    rawMember &&
+    typeof rawMember === "object" &&
+    "_id" in rawMember &&
+    (rawMember as { _id?: { toString(): string } })._id
+      ? (rawMember as { _id: { toString(): string } })._id.toString()
+      : String(rawMember || "");
+
+  const kind = record.returnType === "DONATED_WAIVER" ? "WAIVER" : "RETURN";
+  const verificationSig =
+    resolvedReceiptNo && memberIdStr
+      ? signReceiptVerification({
+          kind,
+          receiptNo: resolvedReceiptNo,
+          amount: record.amount,
+          payoutFee: kind === "WAIVER" ? 0 : record.payoutFee || 0,
+          date: record.returnDate,
+          memberId: memberIdStr,
+        })
+      : null;
+
+  return {
+    ...record,
+    id: record._id.toString(),
+    ...(verificationSig ? { verificationSig } : {}),
+  };
 }
 
 export async function listReturns({
@@ -114,7 +158,7 @@ export async function listReturns({
   ]);
 
   return {
-    items: items.map((r) => ({ ...r, id: r._id.toString() })),
+    items: items.map((r) => serializeReturnVerification(r)),
     meta: buildPaginationMeta(total, pagination.page, pagination.limit),
   };
 }
@@ -162,7 +206,7 @@ export async function getReturnById(
     throw notFound("Return record not found");
   }
 
-  return { ...item, id: item._id.toString() };
+  return serializeReturnVerification(item);
 }
 
 /**
@@ -390,6 +434,18 @@ export async function createReturn(
         : Promise.resolve(null),
     ]);
 
+    const emailKind = record.returnType === "DONATED_WAIVER" ? "WAIVER" : "RETURN";
+    const emailVerificationSig = record.receiptNo
+      ? signReceiptVerification({
+          kind: emailKind,
+          receiptNo: record.receiptNo,
+          amount: record.amount,
+          payoutFee: emailKind === "WAIVER" ? 0 : record.payoutFee || 0,
+          date: record.returnDate,
+          memberId: targetMember._id.toString(),
+        })
+      : null;
+
     await safeSendEmail({
       to: targetMember.email,
       ...buildReturnReceiptEmail({
@@ -404,6 +460,8 @@ export async function createReturn(
         recipientAccount: record.recipientAccount || null,
         trxId: record.trxId,
         receiptNo: record.receiptNo,
+        verificationSig: emailVerificationSig,
+        appBaseUrl: requestOrigin,
         reviewedByName: actor.name,
         newNetBalance: updatedBalance.netBalance,
       }),
@@ -819,6 +877,19 @@ export async function reviewReturn(
       input.status === "APPROVED"
         ? await getMemberBalance(updatedRecord.memberId)
         : null;
+    const resolvedReviewReceipt = resolveReturnReceiptNo(updatedRecord);
+    const emailKind =
+      updatedRecord.returnType === "DONATED_WAIVER" ? "WAIVER" : "RETURN";
+    const emailVerificationSig = resolvedReviewReceipt
+      ? signReceiptVerification({
+          kind: emailKind,
+          receiptNo: resolvedReviewReceipt,
+          amount: updatedRecord.amount,
+          payoutFee: emailKind === "WAIVER" ? 0 : updatedRecord.payoutFee || 0,
+          date: updatedRecord.returnDate,
+          memberId: updatedRecord.memberId.toString(),
+        })
+      : null;
     await safeSendEmail({
       to: member.email,
       ...buildReturnReceiptEmail({
@@ -833,6 +904,7 @@ export async function reviewReturn(
         recipientAccount: updatedRecord.recipientAccount || null,
         trxId: updatedRecord.trxId,
         receiptNo: updatedRecord.receiptNo,
+        verificationSig: emailVerificationSig,
         reviewedByName: actor.name,
         rejectionReason: updatedRecord.rejectionReason,
         newNetBalance: updatedBalance?.netBalance,

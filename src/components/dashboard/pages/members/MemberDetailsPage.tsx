@@ -560,6 +560,7 @@ export default function MemberDetailsPage({ memberId }: { memberId: string }) {
                                           ? "WAIVER"
                                           : "RETURN",
                                     receiptNo: entry.receiptNo!,
+                                    verificationSig: entry.verificationSig,
                                     memberName: member.name,
                                     memberEmail: member.email,
                                     amount: entry.amount || 0,

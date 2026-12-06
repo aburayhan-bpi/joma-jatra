@@ -2,6 +2,7 @@
 
 import CustomModal from "@/components/shared/CustomModal";
 import { useSiteConfig } from "@/hooks/useSiteConfig";
+import { buildReceiptVerifyPath } from "@/lib/receipt";
 import { formatDate, formatDateTime } from "@/utils/formatDate";
 import {
   formatMonthLabel,
@@ -13,9 +14,11 @@ import {
   Copy,
   ExternalLink,
   Printer,
+  QrCode,
   ShieldCheck,
 } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -23,6 +26,7 @@ import { toast } from "sonner";
 export interface ReceiptModalData {
   kind: "DEPOSIT" | "RETURN" | "WAIVER";
   receiptNo: string;
+  verificationSig?: string | null;
   memberName: string;
   memberEmail?: string | null;
   amount: number;
@@ -99,6 +103,18 @@ function buildCopySummaryText(
       `Verified By: ${receipt.verifiedByName}${receipt.verifiedByRole ? ` (${receipt.verifiedByRole})` : ""}`,
     );
   }
+  if (receipt.verificationSig) {
+    lines.push(`Security Seal: ${receipt.verificationSig}`);
+  }
+  const verifyPath = buildReceiptVerifyPath(
+    receipt.receiptNo,
+    receipt.verificationSig,
+  );
+  const fullVerifyUrl =
+    typeof window !== "undefined"
+      ? `${window.location.origin}${verifyPath}`
+      : verifyPath;
+  lines.push(`Verify Receipt: ${fullVerifyUrl}`);
   return lines.join("\n");
 }
 
@@ -107,12 +123,14 @@ function ReceiptVoucherCard({
   siteName,
   logoUrl,
   supportEmail,
+  qrDataUrl,
   forPrint = false,
 }: {
   receipt: ReceiptModalData;
   siteName: string;
   logoUrl: string;
   supportEmail?: string;
+  qrDataUrl?: string | null;
   forPrint?: boolean;
 }) {
   const isWaiver = receipt.kind === "WAIVER";
@@ -295,6 +313,44 @@ function ReceiptVoucherCard({
         )}
       </div>
 
+      {/* Tamper-proof QR verification strip */}
+      <div className="px-4 sm:px-5 py-3 bg-muted/20 border-t border-dashed border-border flex items-center justify-between gap-3">
+        <div className="min-w-0 space-y-0.5">
+          <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
+            <QrCode className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span>Tamper-Proof Verification</span>
+          </div>
+          <p className="text-[11px] text-muted-foreground leading-snug">
+            Scan QR code or check{" "}
+            <span className="font-mono font-semibold text-foreground">
+              {receipt.receiptNo}
+            </span>{" "}
+            on <span className="font-mono text-primary">/verify</span>
+          </p>
+          {receipt.verificationSig && (
+            <p className="text-[10px] font-mono text-muted-foreground">
+              Seal:{" "}
+              <span className="font-semibold text-foreground">
+                {receipt.verificationSig}
+              </span>
+            </p>
+          )}
+        </div>
+        {qrDataUrl && (
+          <div className="relative w-16 h-16 shrink-0 rounded border border-border bg-white p-1">
+            <Image
+              src={qrDataUrl}
+              alt={`Verify ${receipt.receiptNo}`}
+              width={64}
+              height={64}
+              unoptimized
+              loading="eager"
+              className="w-full h-full object-contain"
+            />
+          </div>
+        )}
+      </div>
+
       {/* Footer note */}
       <div className="px-4 sm:px-5 py-2.5 bg-muted/40 border-t border-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span>Official {siteName} Ledger Proof</span>
@@ -312,7 +368,50 @@ function ReceiptVoucherCard({
 export default function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
   const { siteConfig } = useSiteConfig();
   const [copiedReceiptNo, setCopiedReceiptNo] = useState<string | null>(null);
+  const [qrState, setQrState] = useState<{
+    key: string;
+    dataUrl: string;
+  } | null>(null);
   const copied = Boolean(receipt && copiedReceiptNo === receipt.receiptNo);
+
+  const verifyPath = receipt
+    ? buildReceiptVerifyPath(receipt.receiptNo, receipt.verificationSig)
+    : "";
+  const qrCacheKey = receipt ? `${receipt.receiptNo}::${receipt.verificationSig || ""}` : "";
+  const qrDataUrl =
+    qrState && qrState.key === qrCacheKey ? qrState.dataUrl : null;
+
+  // Lazily generate QR code PNG only while a receipt modal is open
+  useEffect(() => {
+    if (!receipt || typeof window === "undefined") return;
+    let cancelled = false;
+    const targetUrl = `${window.location.origin}${buildReceiptVerifyPath(
+      receipt.receiptNo,
+      receipt.verificationSig,
+    )}`;
+
+    import("qrcode")
+      .then((QRCode) =>
+        QRCode.toDataURL(targetUrl, {
+          width: 180,
+          margin: 1,
+          errorCorrectionLevel: "M",
+          color: { dark: "#072A1F", light: "#FFFFFF" },
+        }),
+      )
+      .then((dataUrl) => {
+        if (!cancelled) {
+          setQrState({ key: qrCacheKey, dataUrl });
+        }
+      })
+      .catch(() => {
+        // Non-blocking fallback if QR canvas fails
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [receipt, qrCacheKey]);
 
   // Clean up body print flag after browser print preview finishes, switches mode, or modal closes
   useEffect(() => {
@@ -379,6 +478,7 @@ export default function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
               siteName={siteConfig.siteName}
               logoUrl={siteConfig.logoUrl}
               supportEmail={siteConfig.supportEmail}
+              qrDataUrl={qrDataUrl}
             />
 
             {/* Optional proof screenshot preview kept cleanly outside print voucher */}
@@ -412,6 +512,16 @@ export default function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
 
             {/* Quick user actions */}
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border">
+              <Link
+                href={verifyPath}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border bg-card text-xs font-medium text-primary hover:bg-muted cursor-pointer mr-auto"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Verify Proof
+              </Link>
+
               <button
                 type="button"
                 onClick={handleCopySummary}
@@ -448,6 +558,7 @@ export default function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
               siteName={siteConfig.siteName}
               logoUrl={siteConfig.logoUrl}
               supportEmail={siteConfig.supportEmail}
+              qrDataUrl={qrDataUrl}
               forPrint
             />
           </div>,

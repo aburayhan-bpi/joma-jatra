@@ -18,9 +18,21 @@ import { normalizeSiteConfig } from "../../lib/site-config";
 import {
   buildCanonicalReceiptNo,
   buildLegacyReceiptSearchConditions,
+  buildReceiptVerifyPath,
+  buildStatementVerifyPath,
+  extractStatementSealShort,
+  isValidCanonicalReceiptRef,
+  maskHolderName,
   resolveDepositReceiptNo,
   resolveReturnReceiptNo,
 } from "../../lib/receipt";
+import {
+  signMemberStatementToken,
+  signMonthlyStatementToken,
+  signReceiptVerification,
+  verifyReceiptSignature,
+  verifyStatementToken,
+} from "../shared/verification-seal";
 import { computeSavingsProjection } from "../../lib/savingsSimulator";
 import { resolveRuntimeTopology } from "../modules/system/runtime-topology";
 import {
@@ -1598,5 +1610,121 @@ describe("Domain Zod Validations", () => {
     expect(localDev.appServer.platform).toBe("Local Node.js");
     expect(localDev.database.regionLabel).toBe("Replica Set (3 nodes)");
     expect(localDev.coLocated).toBeNull();
+  });
+
+  it("generates and verifies tamper-proof cryptographic seals for receipts and PDF statements", () => {
+    const depInput = {
+      kind: "DEPOSIT" as const,
+      receiptNo: "DEP-20261206-8A2F9C",
+      amount: 2500,
+      payoutFee: 0,
+      date: new Date("2026-12-06T08:00:00Z"),
+      memberId: "6753000000000000008a2f9c",
+    };
+
+    const sig = signReceiptVerification(depInput);
+    expect(sig).toMatch(/^[A-F0-9]{16}$/);
+    expect(verifyReceiptSignature(depInput, sig)).toBe(true);
+
+    // Tampering with amount, memberId, date, receiptNo, or seal breaks verification
+    expect(verifyReceiptSignature({ ...depInput, amount: 2501 }, sig)).toBe(false);
+    expect(verifyReceiptSignature({ ...depInput, memberId: "6753000000000000008a2f9d" }, sig)).toBe(false);
+    expect(verifyReceiptSignature({ ...depInput, receiptNo: "DEP-20261207-8A2F9C" }, sig)).toBe(false);
+    expect(verifyReceiptSignature(depInput, "0000000000000000")).toBe(false);
+    expect(verifyReceiptSignature(depInput, "SHORT")).toBe(false);
+
+    // Statement tokens (Member & Monthly)
+    const memberStmtToken = signMemberStatementToken({
+      memberId: "6753000000000000008a2f9c",
+      memberName: "Abu Rayhan",
+      totalDeposited: 12000,
+      totalReturned: 2000,
+      totalCharges: 150,
+      netBalance: 9850,
+      issuedAt: "2026-12-06T10:00:00.000Z",
+    });
+
+    const verifiedMemberStmt = verifyStatementToken(memberStmtToken);
+    expect(verifiedMemberStmt.ok).toBe(true);
+    if (verifiedMemberStmt.ok && verifiedMemberStmt.payload.k === "MS") {
+      expect(verifiedMemberStmt.payload.mn).toBe("Abu Rayhan");
+      expect(verifiedMemberStmt.payload.nb).toBe(9850);
+      expect(extractStatementSealShort(memberStmtToken)).toBe(verifiedMemberStmt.seal);
+    }
+
+    const monthlyStmtToken = signMonthlyStatementToken({
+      yearLabel: "2026",
+      includeInactive: false,
+      memberCount: 4,
+      totalDeposited: 50000,
+      totalReturned: 5000,
+      totalCharges: 200,
+      netBalance: 44800,
+      issuedAt: "2026-12-06T10:00:00.000Z",
+    });
+    const verifiedMonthlyStmt = verifyStatementToken(monthlyStmtToken);
+    expect(verifiedMonthlyStmt.ok).toBe(true);
+    if (verifiedMonthlyStmt.ok && verifiedMonthlyStmt.payload.k === "MY") {
+      expect(verifiedMonthlyStmt.payload.yr).toBe("2026");
+      expect(verifiedMonthlyStmt.payload.mc).toBe(4);
+      expect(verifiedMonthlyStmt.payload.nb).toBe(44800);
+    }
+
+    // Tampered payload or seal fails verification
+    const [b64Part, sealPart] = memberStmtToken.split(".");
+    const mutatedJson = JSON.stringify({
+      v: 1,
+      k: "MS",
+      mid: "6753000000000000008a2f9c",
+      mn: "Abu Rayhan",
+      dp: 999999,
+      rt: 0,
+      ch: 0,
+      nb: 999999,
+      ts: "2026-12-06T10:00:00.000Z",
+    });
+    const tamperedPayloadToken = `${Buffer.from(mutatedJson).toString("base64url")}.${sealPart}`;
+    expect(verifyStatementToken(tamperedPayloadToken)).toEqual({
+      ok: false,
+      reason: "TAMPERED_SIGNATURE",
+    });
+    expect(verifyStatementToken(`${b64Part}.FFFFFFFFFFFFFFFF`)).toEqual({
+      ok: false,
+      reason: "TAMPERED_SIGNATURE",
+    });
+    expect(verifyStatementToken("invalid-token")).toEqual({
+      ok: false,
+      reason: "INVALID_FORMAT",
+    });
+
+    // Public receipt helpers & privacy masking
+    expect(isValidCanonicalReceiptRef("dep-20261206-8a2f9c")).toBe(true);
+    expect(isValidCanonicalReceiptRef("WAV-20261206-0000AA")).toBe(true);
+    expect(isValidCanonicalReceiptRef("DEP-2026-123456")).toBe(false);
+    expect(buildReceiptVerifyPath("dep-20261206-8a2f9c", sig)).toBe(
+      `/verify?ref=DEP-20261206-8A2F9C&sig=${sig}`,
+    );
+    expect(buildStatementVerifyPath(memberStmtToken)).toBe(
+      `/verify?stmt=${encodeURIComponent(memberStmtToken)}`,
+    );
+    expect(maskHolderName("Abu Rayhan")).toBe("Ab** Ra****");
+    expect(maskHolderName("Ali")).toBe("Al**");
+
+    // Receipt emails include verification seal and /verify link
+    const mailWithSeal = buildDepositReceiptEmail({
+      memberName: "Rahim Uddin",
+      status: "APPROVED",
+      amount: 2500,
+      month: "2026-12",
+      depositDate: depInput.date,
+      paymentMethod: "BKASH",
+      paymentAccountName: "bKash Main",
+      receiptNo: depInput.receiptNo,
+      verificationSig: sig,
+      reviewedByName: "Abu Rayhan",
+    });
+    expect(mailWithSeal.html).toContain(sig);
+    expect(mailWithSeal.html).toContain(`/verify?ref=${depInput.receiptNo}`);
+    expect(mailWithSeal.text).toContain(`Security Seal: ${sig}`);
   });
 });

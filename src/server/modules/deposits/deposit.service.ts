@@ -1,6 +1,7 @@
 import {
   buildCanonicalReceiptNo,
   buildLegacyReceiptSearchConditions,
+  resolveDepositReceiptNo,
 } from "@/lib/receipt";
 import { PaymentMethodType } from "@/types/backend";
 import mongoose from "mongoose";
@@ -24,6 +25,7 @@ import {
 } from "@/utils/custodyPolicy";
 import { safeSendEmail } from "../../shared/email";
 import { buildDepositReceiptEmail } from "../../shared/email-templates";
+import { signReceiptVerification } from "../../shared/verification-seal";
 import {
   formatYearMonth,
   normalizeTrxId,
@@ -75,6 +77,44 @@ async function ensureUniqueTrxId(trxId?: string, excludeId?: string) {
       `Duplicate TrxID "${trxId}" already exists on an existing deposit. Please verify the transaction reference.`,
     );
   }
+}
+
+function serializeDepositVerification<
+  T extends {
+    _id: { toString(): string };
+    memberId: unknown;
+    amount: number;
+    depositDate: Date | string;
+    status: string;
+    receiptNo?: string | null;
+  },
+>(deposit: T) {
+  const resolvedReceiptNo = resolveDepositReceiptNo(deposit);
+  const rawMember = deposit.memberId;
+  const memberIdStr =
+    rawMember &&
+    typeof rawMember === "object" &&
+    "_id" in rawMember &&
+    (rawMember as { _id?: { toString(): string } })._id
+      ? (rawMember as { _id: { toString(): string } })._id.toString()
+      : String(rawMember || "");
+
+  const verificationSig =
+    resolvedReceiptNo && memberIdStr
+      ? signReceiptVerification({
+          kind: "DEPOSIT",
+          receiptNo: resolvedReceiptNo,
+          amount: deposit.amount,
+          date: deposit.depositDate,
+          memberId: memberIdStr,
+        })
+      : null;
+
+  return {
+    ...deposit,
+    id: deposit._id.toString(),
+    ...(verificationSig ? { verificationSig } : {}),
+  };
 }
 
 export async function listDeposits({
@@ -142,7 +182,7 @@ export async function listDeposits({
   ]);
 
   return {
-    items: items.map((d) => ({ ...d, id: d._id.toString() })),
+    items: items.map((d) => serializeDepositVerification(d)),
     meta: buildPaginationMeta(total, pagination.page, pagination.limit),
   };
 }
@@ -169,7 +209,7 @@ export async function getDepositById(
     throw notFound("Deposit record not found");
   }
 
-  return { ...deposit, id: deposit._id.toString() };
+  return serializeDepositVerification(deposit);
 }
 
 /**
@@ -295,6 +335,15 @@ export async function createDeposit(
   // or alert active Cashiers & Admin when a pending deposit awaits verification
   if (status === "APPROVED" && targetMember.email) {
     const updatedBalance = await getMemberBalance(targetMember._id);
+    const emailVerificationSig = deposit.receiptNo
+      ? signReceiptVerification({
+          kind: "DEPOSIT",
+          receiptNo: deposit.receiptNo,
+          amount: deposit.amount,
+          date: deposit.depositDate,
+          memberId: targetMember._id.toString(),
+        })
+      : null;
     await safeSendEmail({
       to: targetMember.email,
       ...buildDepositReceiptEmail({
@@ -307,6 +356,8 @@ export async function createDeposit(
         paymentAccountName: account.accountName,
         trxId: deposit.trxId,
         receiptNo: deposit.receiptNo,
+        verificationSig: emailVerificationSig,
+        appBaseUrl: requestOrigin,
         reviewedByName: actor.name,
         newNetBalance: updatedBalance.netBalance,
       }),
@@ -630,6 +681,16 @@ export async function reviewDeposit(
       input.status === "APPROVED"
         ? await getMemberBalance(updatedDeposit.memberId)
         : null;
+    const resolvedReviewReceipt = resolveDepositReceiptNo(updatedDeposit);
+    const emailVerificationSig = resolvedReviewReceipt
+      ? signReceiptVerification({
+          kind: "DEPOSIT",
+          receiptNo: resolvedReviewReceipt,
+          amount: updatedDeposit.amount,
+          date: updatedDeposit.depositDate,
+          memberId: updatedDeposit.memberId.toString(),
+        })
+      : null;
     await safeSendEmail({
       to: member.email,
       ...buildDepositReceiptEmail({
@@ -642,6 +703,7 @@ export async function reviewDeposit(
         paymentAccountName: account?.accountName || updatedDeposit.paymentMethod,
         trxId: updatedDeposit.trxId,
         receiptNo: updatedDeposit.receiptNo,
+        verificationSig: emailVerificationSig,
         reviewedByName: actor.name,
         rejectionReason: updatedDeposit.rejectionReason,
         newNetBalance: updatedBalance?.netBalance,

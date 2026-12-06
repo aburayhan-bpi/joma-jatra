@@ -1,3 +1,5 @@
+import { buildReceiptVerifyPath } from "@/lib/receipt";
+
 /**
  * Purpose-built, distinct transactional email templates for JomaJatra.
  * Features the hosted JomaJatra logo (https://joma-jatra.vercel.app/joma-jatra.png),
@@ -140,6 +142,35 @@ export function getAppBaseUrl(requestOrigin?: string): string {
 function renderLogoImg(height = 34, baseUrl?: string): string {
   const logoUrl = `${getAppBaseUrl(baseUrl)}/joma-jatra.png`;
   return `<img src="${escapeHtml(logoUrl)}" alt="JomaJatra" height="${height}" style="display:block;height:${height}px;width:auto;border:0;outline:none;text-decoration:none;" />`;
+}
+
+function renderReceiptVerificationRow(
+  receiptNo: string,
+  verificationSig?: string | null,
+  appBaseUrl?: string,
+): string {
+  const verifyHref = `${getAppBaseUrl(appBaseUrl)}${buildReceiptVerifyPath(
+    receiptNo,
+    verificationSig,
+  )}`;
+  const cleanSig = verificationSig?.trim().toUpperCase();
+
+  return `
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;background:#ffffff;border:1px dashed #cbd5e1;border-radius:4px;">
+                <tr>
+                  <td style="padding:10px 14px;font-size:11px;color:#475569;line-height:1.5;">
+                    <strong style="color:#072a1f;">Tamper-Proof Verification</strong>
+                    ${
+                      cleanSig
+                        ? `<div style="font-family:${MONO_STACK};font-size:11px;color:#334155;margin-top:2px;">Seal: <strong>${escapeHtml(cleanSig)}</strong></div>`
+                        : ""
+                    }
+                  </td>
+                  <td align="right" valign="middle" style="padding:10px 14px;white-space:nowrap;">
+                    <a href="${escapeHtml(verifyHref)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:6px 12px;background:#046c4e;color:#ffffff;font-size:11px;font-weight:600;text-decoration:none;border-radius:4px;">Verify Online &rarr;</a>
+                  </td>
+                </tr>
+              </table>`;
 }
 
 /* ==========================================================================
@@ -330,6 +361,8 @@ export function buildDepositReceiptEmail(params: {
   paymentAccountName: string;
   trxId?: string | null;
   receiptNo?: string | null;
+  verificationSig?: string | null;
+  appBaseUrl?: string;
   reviewedByName: string;
   rejectionReason?: string | null;
   newNetBalance?: number;
@@ -437,6 +470,7 @@ export function buildDepositReceiptEmail(params: {
               </table>`
                   : ""
               }
+              ${renderReceiptVerificationRow(receiptNo, params.verificationSig, params.appBaseUrl)}
             </td>
           </tr>
 
@@ -453,9 +487,10 @@ export function buildDepositReceiptEmail(params: {
 </body>
 </html>`;
 
+    const verifyOnlineUrl = `${getAppBaseUrl(params.appBaseUrl)}${buildReceiptVerifyPath(receiptNo, params.verificationSig)}`;
     return {
       subject: `Receipt ${receiptNo} — Deposit of ${formatBdtPlain(params.amount)} Confirmed`,
-      text: `JomaJatra Deposit Receipt (${receiptNo})\nDate: ${dateLabel}\n\nMember: ${params.memberName}\nAmount: ${formatBdtPlain(params.amount)}\nMonth: ${monthLabel}\nAccount: ${params.paymentAccountName} (${methodLabel})\nTrxID: ${params.trxId || "N/A"}\nVerified By: ${params.reviewedByName}${params.newNetBalance !== undefined ? `\nUpdated Net Balance: ${formatBdtPlain(params.newNetBalance)}` : ""}`,
+      text: `JomaJatra Deposit Receipt (${receiptNo})\nDate: ${dateLabel}\n\nMember: ${params.memberName}\nAmount: ${formatBdtPlain(params.amount)}\nMonth: ${monthLabel}\nAccount: ${params.paymentAccountName} (${methodLabel})\nTrxID: ${params.trxId || "N/A"}\nVerified By: ${params.reviewedByName}${params.newNetBalance !== undefined ? `\nUpdated Net Balance: ${formatBdtPlain(params.newNetBalance)}` : ""}${params.verificationSig ? `\nSecurity Seal: ${params.verificationSig}` : ""}\nVerify Online: ${verifyOnlineUrl}`,
       html,
     };
   }
@@ -557,6 +592,8 @@ export function buildReturnReceiptEmail(params: {
   recipientAccount?: string | null;
   trxId?: string | null;
   receiptNo?: string | null;
+  verificationSig?: string | null;
+  appBaseUrl?: string;
   reviewedByName: string;
   rejectionReason?: string | null;
   newNetBalance?: number;
@@ -709,6 +746,7 @@ export function buildReturnReceiptEmail(params: {
               </table>`
                   : ""
               }
+              ${renderReceiptVerificationRow(voucherNo, params.verificationSig, params.appBaseUrl)}
             </td>
           </tr>
 
@@ -724,9 +762,10 @@ export function buildReturnReceiptEmail(params: {
 </body>
 </html>`;
 
+    const verifyOnlineUrl = `${getAppBaseUrl(params.appBaseUrl)}${buildReceiptVerifyPath(voucherNo, params.verificationSig)}`;
     return {
       subject: `Voucher ${voucherNo} — ${isDonation ? "Balance Waiver" : "Return Payout"} of ${formatBdtPlain(isDonation ? params.amount : netDisbursed)}`,
-      text: `JomaJatra Payout Voucher (${voucherNo})\nDate: ${dateLabel}\n\nMember: ${params.memberName}\nType: ${readableType}\n${fee > 0 ? `Gross Settled: ${formatBdtPlain(params.amount)}\nPayout Fee (Deducted): ${formatBdtPlain(fee)}\nNet Disbursed: ${formatBdtPlain(netDisbursed)}` : `Amount: ${formatBdtPlain(params.amount)}`}${params.paymentAccountName ? `\nPaid From: ${params.paymentAccountName} (${methodLabel})` : ""}${params.recipientAccount ? `\nSent To: ${params.recipientAccount}` : ""}${params.trxId ? `\nTrxID: ${params.trxId}` : ""}\nProcessed By: ${params.reviewedByName}${params.newNetBalance !== undefined ? `\nRemaining Net Balance: ${formatBdtPlain(params.newNetBalance)}` : ""}`,
+      text: `JomaJatra Payout Voucher (${voucherNo})\nDate: ${dateLabel}\n\nMember: ${params.memberName}\nType: ${readableType}\n${fee > 0 ? `Gross Settled: ${formatBdtPlain(params.amount)}\nPayout Fee (Deducted): ${formatBdtPlain(fee)}\nNet Disbursed: ${formatBdtPlain(netDisbursed)}` : `Amount: ${formatBdtPlain(params.amount)}`}${params.paymentAccountName ? `\nPaid From: ${params.paymentAccountName} (${methodLabel})` : ""}${params.recipientAccount ? `\nSent To: ${params.recipientAccount}` : ""}${params.trxId ? `\nTrxID: ${params.trxId}` : ""}\nProcessed By: ${params.reviewedByName}${params.newNetBalance !== undefined ? `\nRemaining Net Balance: ${formatBdtPlain(params.newNetBalance)}` : ""}${params.verificationSig ? `\nSecurity Seal: ${params.verificationSig}` : ""}\nVerify Online: ${verifyOnlineUrl}`,
       html,
     };
   }

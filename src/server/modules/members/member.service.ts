@@ -35,6 +35,10 @@ import {
   buildRoleChangedEmail,
   buildWelcomeMemberEmail,
 } from "../../shared/email-templates";
+import {
+  signMemberStatementToken,
+  signReceiptVerification,
+} from "../../shared/verification-seal";
 import { dispatchAutoEventPush } from "../notifications/notification.service";
 import {
   formatYearMonth,
@@ -235,6 +239,14 @@ export async function getMemberDetails(memberId: string) {
       isFormer && financialSummary.netBalance > 0
         ? financialSummary.netBalance
         : 0,
+    statementToken: signMemberStatementToken({
+      memberId: user._id.toString(),
+      memberName: user.name,
+      totalDeposited: financialSummary.totalDeposited,
+      totalReturned: financialSummary.totalReturned,
+      totalCharges: financialSummary.totalCharges,
+      netBalance: financialSummary.netBalance,
+    }),
   };
 }
 
@@ -698,6 +710,14 @@ export async function deactivateMember(
           recipientAccount: input.recipientAccount || user.phone || "",
           trxId: settlementReturn.trxId,
           receiptNo: settlementReturn.receiptNo,
+          verificationSig: signReceiptVerification({
+            kind: "RETURN",
+            receiptNo: settlementReceiptNo,
+            amount: balance.netBalance,
+            payoutFee,
+            date: now,
+            memberId: memberObjectId.toString(),
+          }),
           reviewedByName: actor.name,
           newNetBalance: 0,
         }),
@@ -747,6 +767,14 @@ export async function deactivateMember(
           returnType: "DONATED_WAIVER",
           returnDate: now,
           receiptNo: settlementReturn.receiptNo,
+          verificationSig: signReceiptVerification({
+            kind: "WAIVER",
+            receiptNo: waiverReceiptNo,
+            amount: balance.netBalance,
+            payoutFee: 0,
+            date: now,
+            memberId: memberObjectId.toString(),
+          }),
           reviewedByName: actor.name,
           newNetBalance: 0,
         }),
@@ -953,6 +981,7 @@ export interface MemberAuditTrailEntry {
   paymentAccountName: string | null;
   trxId: string | null;
   receiptNo: string | null;
+  verificationSig?: string | null;
   transactionDate?: Date | null;
   verifiedAt?: Date | null;
   recipientAccount?: string | null;
@@ -1033,6 +1062,7 @@ export async function getMemberAuditTrail(
     const acc = dep.paymentAccountId as unknown as
       | { accountName?: string; method?: string }
       | null;
+    const resolvedDepReceiptNo = resolveDepositReceiptNo(dep);
     timeline.push({
       id: dep._id.toString(),
       eventCategory: "DEPOSIT",
@@ -1049,7 +1079,16 @@ export async function getMemberAuditTrail(
       paymentMethod: dep.paymentMethod,
       paymentAccountName: acc?.accountName || null,
       trxId: dep.trxId || null,
-      receiptNo: resolveDepositReceiptNo(dep),
+      receiptNo: resolvedDepReceiptNo,
+      verificationSig: resolvedDepReceiptNo
+        ? signReceiptVerification({
+            kind: "DEPOSIT",
+            receiptNo: resolvedDepReceiptNo,
+            amount: dep.amount,
+            date: dep.depositDate,
+            memberId: memberObjectId.toString(),
+          })
+        : null,
       transactionDate: dep.depositDate,
       verifiedAt: dep.reviewedAt || null,
       status: dep.status,
@@ -1068,6 +1107,8 @@ export async function getMemberAuditTrail(
     // Order by latest milestone (approval/rejection if reviewed, otherwise request time)
     const retDate = ret.reviewedAt || ret.createdAt || ret.returnDate;
     const retMonth = formatYearMonth(retDate);
+    const resolvedRetReceiptNo = resolveReturnReceiptNo(ret);
+    const retKind = ret.returnType === "DONATED_WAIVER" ? "WAIVER" : "RETURN";
 
     timeline.push({
       id: ret._id.toString(),
@@ -1089,7 +1130,17 @@ export async function getMemberAuditTrail(
       paymentMethod: ret.paymentMethod || null,
       paymentAccountName: acc?.accountName || null,
       trxId: ret.trxId || null,
-      receiptNo: resolveReturnReceiptNo(ret),
+      receiptNo: resolvedRetReceiptNo,
+      verificationSig: resolvedRetReceiptNo
+        ? signReceiptVerification({
+            kind: retKind,
+            receiptNo: resolvedRetReceiptNo,
+            amount: ret.amount,
+            payoutFee: retKind === "WAIVER" ? 0 : ret.payoutFee || 0,
+            date: ret.returnDate,
+            memberId: memberObjectId.toString(),
+          })
+        : null,
       transactionDate: ret.returnDate,
       verifiedAt: ret.reviewedAt || null,
       recipientAccount: ret.recipientAccount || null,

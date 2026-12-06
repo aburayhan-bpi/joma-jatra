@@ -10,6 +10,7 @@ import {
   getMemberBalancesMap,
 } from "../../shared/accounting.service";
 import { formatYearMonth, roundMoney, toObjectId } from "../../shared/normalize";
+import { signMonthlyStatementToken } from "../../shared/verification-seal";
 import { logActivity } from "../activity-logs/activity-log.service";
 import { DepositModel } from "../deposits/deposit.model";
 import { UserModel } from "../members/user.model";
@@ -416,9 +417,31 @@ export async function getMonthlyMatrix(params?: {
     };
   });
 
+  const grandDeposited = roundMoney(
+    rows.reduce((sum, r) => sum + r.totalDeposited, 0),
+  );
+  const grandReturned = roundMoney(
+    rows.reduce((sum, r) => sum + r.totalReturned, 0),
+  );
+  const grandCharges = roundMoney(
+    rows.reduce((sum, r) => sum + (r.totalCharges || 0), 0),
+  );
+  const grandNet = roundMoney(
+    rows.reduce((sum, r) => sum + r.netBalance, 0),
+  );
+
   return {
     months,
     rows,
+    statementToken: signMonthlyStatementToken({
+      yearLabel: params?.year || "All",
+      includeInactive: Boolean(params?.includeInactive),
+      memberCount: rows.length,
+      totalDeposited: grandDeposited,
+      totalReturned: grandReturned,
+      totalCharges: grandCharges,
+      netBalance: grandNet,
+    }),
   };
 }
 

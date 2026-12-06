@@ -479,6 +479,7 @@ export default function DepositsPage() {
                                 setActiveReceipt({
                                   kind: "DEPOSIT",
                                   receiptNo,
+                                  verificationSig: dep.verificationSig,
                                   memberName: dep.memberId?.name || "Member",
                                   memberEmail: dep.memberId?.email,
                                   amount: dep.amount,

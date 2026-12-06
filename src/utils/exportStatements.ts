@@ -3,6 +3,10 @@ import {
   IMemberAuditTrailEntry,
   IMonthlyMatrixData,
 } from "@/types/global";
+import {
+  buildStatementVerifyPath,
+  extractStatementSealShort,
+} from "@/lib/receipt";
 import type jsPDF from "jspdf";
 import type * as XLSX from "xlsx";
 import { formatDate } from "./formatDate";
@@ -57,6 +61,24 @@ function makeFilePrefix(siteName: string): string {
 }
 
 const cachedLogoDataUrls = new Map<string, string | null>();
+
+/**
+ * Generates a high-contrast QR PNG data URL lazily when exporting signed PDFs.
+ */
+async function buildQrDataUrl(text?: string | null): Promise<string | null> {
+  if (!text || typeof window === "undefined") return null;
+  try {
+    const QRCode = await import("qrcode");
+    return await QRCode.toDataURL(text, {
+      width: 180,
+      margin: 1,
+      errorCorrectionLevel: "M",
+      color: { dark: "#072A1F", light: "#FFFFFF" },
+    });
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Formats consistent Asia/Dhaka (BDT) timestamp strings & dated file suffixes
@@ -382,6 +404,7 @@ function drawEditorialHeader(
     marginX: number;
     pageWidth: number;
     logoDataUrl: string | null;
+    qrDataUrl?: string | null;
     brandName: string;
     brandTagline: string;
     documentTitle: string;
@@ -393,6 +416,7 @@ function drawEditorialHeader(
     marginX,
     pageWidth,
     logoDataUrl,
+    qrDataUrl,
     brandName,
     brandTagline,
     documentTitle,
@@ -401,9 +425,16 @@ function drawEditorialHeader(
   } = opts;
   const rightEdge = pageWidth - marginX;
   const textStartX = logoDataUrl ? marginX + 34 : marginX;
+  const headerTextRightX = qrDataUrl ? rightEdge - 44 : rightEdge;
 
   if (logoDataUrl) {
     doc.addImage(logoDataUrl, "PNG", marginX, 34, 26, 26);
+  }
+  if (qrDataUrl) {
+    doc.setDrawColor(LINE_SUBTLE[0], LINE_SUBTLE[1], LINE_SUBTLE[2]);
+    doc.setLineWidth(0.5);
+    doc.rect(rightEdge - 37, 32, 37, 37);
+    doc.addImage(qrDataUrl, "PNG", rightEdge - 35.5, 33.5, 34, 34);
   }
 
   drawText(brandName, textStartX, 46, {
@@ -416,18 +447,18 @@ function drawEditorialHeader(
     color: INK_MUTED,
   });
 
-  drawText(documentTitle, rightEdge, 44, {
+  drawText(documentTitle, headerTextRightX, 44, {
     fontSize: 10.5,
     bold: true,
     color: INK_DARK,
     align: "right",
   });
-  drawText(metaLine, rightEdge, 55.5, {
+  drawText(metaLine, headerTextRightX, 55.5, {
     fontSize: 8,
     color: INK_BODY,
     align: "right",
   });
-  drawText(`Generated: ${timestampText}`, rightEdge, 66.5, {
+  drawText(`Generated: ${timestampText}`, headerTextRightX, 66.5, {
     fontSize: 7.5,
     color: INK_MUTED,
     align: "right",
@@ -495,6 +526,7 @@ function drawRunningFooters(
   footerY: number,
   timestampText: string,
   brandName = "JomaJatra",
+  sealShort?: string | null,
 ) {
   const totalPages = doc.getNumberOfPages();
   const rightEdge = pageWidth - marginX;
@@ -506,7 +538,7 @@ function drawRunningFooters(
     doc.line(marginX, footerY - 12, rightEdge, footerY - 12);
 
     drawText(
-      `${brandName}  •  System-generated statement  •  ${timestampText}`,
+      `${brandName}  •  System-generated statement  •  ${timestampText}${sealShort ? `  •  Verify /verify (Seal ${sealShort})` : ""}`,
       marginX,
       footerY,
       { fontSize: 7.5, color: INK_MUTED },
@@ -761,9 +793,15 @@ export async function exportMonthlyMatrixPdf(
 ) {
   const resolvedBrand = resolveExportBrand(brand);
   const filePrefix = makeFilePrefix(resolvedBrand.siteName);
-  const [, logoDataUrl, { default: JsPdfCtor }] = await Promise.all([
+  const verifyTargetUrl =
+    matrix.statementToken && typeof window !== "undefined"
+      ? `${window.location.origin}${buildStatementVerifyPath(matrix.statementToken)}`
+      : null;
+  const statementSeal = extractStatementSealShort(matrix.statementToken);
+  const [, logoDataUrl, qrDataUrl, { default: JsPdfCtor }] = await Promise.all([
     waitForDocumentFonts(),
     loadBrandLogoDataUrl(resolvedBrand.iconLogoUrl),
+    buildQrDataUrl(verifyTargetUrl),
     import("jspdf"),
   ]);
 
@@ -779,6 +817,7 @@ export async function exportMonthlyMatrixPdf(
     marginX,
     pageWidth,
     logoDataUrl,
+    qrDataUrl,
     brandName: resolvedBrand.siteName,
     brandTagline: resolvedBrand.tagline,
     documentTitle: "MONTHLY STATEMENT",
@@ -1006,6 +1045,7 @@ export async function exportMonthlyMatrixPdf(
     566,
     meta.timestampText,
     resolvedBrand.siteName,
+    statementSeal,
   );
   doc.save(`${filePrefix}_Monthly_Statement_${yearLabel}_${meta.fileDate}.pdf`);
 }
@@ -1103,9 +1143,15 @@ export async function exportMemberAuditPdf(
 ) {
   const resolvedBrand = resolveExportBrand(brand);
   const filePrefix = makeFilePrefix(resolvedBrand.siteName);
-  const [, logoDataUrl, { default: JsPdfCtor }] = await Promise.all([
+  const verifyTargetUrl =
+    member.statementToken && typeof window !== "undefined"
+      ? `${window.location.origin}${buildStatementVerifyPath(member.statementToken)}`
+      : null;
+  const statementSeal = extractStatementSealShort(member.statementToken);
+  const [, logoDataUrl, qrDataUrl, { default: JsPdfCtor }] = await Promise.all([
     waitForDocumentFonts(),
     loadBrandLogoDataUrl(resolvedBrand.iconLogoUrl),
+    buildQrDataUrl(verifyTargetUrl),
     import("jspdf"),
   ]);
 
@@ -1122,6 +1168,7 @@ export async function exportMemberAuditPdf(
     marginX,
     pageWidth,
     logoDataUrl,
+    qrDataUrl,
     brandName: resolvedBrand.siteName,
     brandTagline: resolvedBrand.tagline,
     documentTitle: "MEMBER STATEMENT",
@@ -1324,6 +1371,7 @@ export async function exportMemberAuditPdf(
     812,
     meta.timestampText,
     resolvedBrand.siteName,
+    statementSeal,
   );
   const safeName = member.name.replace(/\s+/g, "_");
   doc.save(`${filePrefix}_${safeName}_Statement_${meta.fileDate}.pdf`);

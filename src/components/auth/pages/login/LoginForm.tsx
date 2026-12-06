@@ -1,6 +1,6 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, Lock, Mail } from "lucide-react";
+import { Loader2, Lock, Mail, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -163,6 +163,16 @@ export default function LoginForm() {
           )}
         </button>
       </form>
+
+      <div className="pt-4 border-t border-border/70 text-center">
+        <Link
+          href="/verify"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+        >
+          <ShieldCheck className="w-3.5 h-3.5 text-primary" />
+          <span>Verify a Receipt or Statement Proof</span>
+        </Link>
+      </div>
     </div>
   );
 }

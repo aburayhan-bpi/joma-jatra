@@ -97,3 +97,19 @@ export async function requireAuth(
     doc: user,
   };
 }
+
+/**
+ * Silently checks whether the incoming request belongs to an active signed-in user
+ * without throwing on anonymous public requests (e.g., public /verify lookups).
+ */
+export async function tryOptionalAuth(
+  req: NextRequest,
+): Promise<AuthUser | null> {
+  try {
+    const token = extractAccessToken(req);
+    if (!token) return null;
+    return await requireAuth(req);
+  } catch {
+    return null;
+  }
+}

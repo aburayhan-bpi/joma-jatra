@@ -476,6 +476,7 @@ export default function ReturnsPage() {
                                       ? "WAIVER"
                                       : "RETURN",
                                   receiptNo,
+                                  verificationSig: ret.verificationSig,
                                   memberName: ret.memberId?.name || "Member",
                                   memberEmail: ret.memberId?.email,
                                   amount: ret.amount,

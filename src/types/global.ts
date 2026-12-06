@@ -210,6 +210,7 @@ export interface IMember {
   deletedBy?: IActorRef | null;
   financialSummary: IMemberFinancialSummary;
   unsettledPayable: number;
+  statementToken?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -293,6 +294,7 @@ export interface IMemberAuditTrailEntry {
   paymentAccountName: string | null;
   trxId: string | null;
   receiptNo?: string | null;
+  verificationSig?: string | null;
   transactionDate?: string | null;
   verifiedAt?: string | null;
   recipientAccount?: string | null;
@@ -420,6 +422,7 @@ export interface IDeposit {
   paymentAccountId: IPaymentAccountRef;
   trxId?: string;
   receiptNo?: string | null;
+  verificationSig?: string | null;
   proofImage?: string;
   note?: string;
   entrySource: EntrySource;
@@ -504,6 +507,7 @@ export interface IDepositReturn {
   recipientAccount?: string;
   trxId?: string;
   receiptNo?: string | null;
+  verificationSig?: string | null;
   proofImage?: string;
   reason?: string;
   returnType: ReturnType;
@@ -785,6 +789,7 @@ export interface IMonthlyMatrixRow {
 export interface IMonthlyMatrixData {
   months: IMonthlyMatrixMonth[];
   rows: IMonthlyMatrixRow[];
+  statementToken?: string;
 }
 
 export interface IMonthlyMatrixQuery {
@@ -1194,3 +1199,68 @@ export interface ISiteConfig {
 
 export type ISiteConfigResponse = IBaseResponse<ISiteConfig>;
 export type IUpdateSiteConfigPayload = Partial<ISiteConfig>;
+
+/* ==========================================================================
+   11. TAMPER-PROOF RECEIPT & STATEMENT VERIFICATION TYPES
+   ========================================================================== */
+
+export type ReceiptVerifyVerdict =
+  | "VERIFIED_SEALED"
+  | "LEDGER_MATCH"
+  | "LEDGER_MATCH_MASKED"
+  | "TAMPERED_SEAL"
+  | "NOT_FOUND";
+
+export type StatementVerifyVerdict = "VERIFIED_STATEMENT" | "TAMPERED_SEAL";
+
+export interface IVerifyReceiptResult {
+  kind: "RECEIPT";
+  verified: boolean;
+  verdict: ReceiptVerifyVerdict;
+  receiptNo: string;
+  sealMatched: boolean | null;
+  privacyMasked?: boolean;
+  record?: {
+    type: "DEPOSIT" | "RETURN" | "WAIVER";
+    typeLabel: string;
+    memberName: string;
+    amount: number;
+    payoutFee: number;
+    netAmount: number;
+    transactionDate: string;
+    verifiedAt: string | null;
+    month: string | null;
+    paymentMethodLabel: string | null;
+    verifiedByName: string | null;
+    verifiedByRole: string | null;
+  } | null;
+}
+
+export interface IVerifyStatementResult {
+  kind: "STATEMENT";
+  verified: boolean;
+  verdict: StatementVerifyVerdict;
+  seal: string | null;
+  statementType?: "MEMBER_STATEMENT" | "MONTHLY_SHEET";
+  issuedAt?: string;
+  certifiedSummary?: {
+    title: string;
+    subtitle: string;
+    totalDeposited: number;
+    totalReturned: number;
+    totalCharges: number;
+    netBalance: number;
+    memberCount?: number;
+  };
+  liveComparison?: {
+    matchesLiveLedger: boolean;
+    liveTotalDeposited: number;
+    liveTotalReturned: number;
+    liveTotalCharges: number;
+    liveNetBalance: number;
+    note: string;
+  } | null;
+}
+
+export type IVerifyProofResult = IVerifyReceiptResult | IVerifyStatementResult;
+export type IVerifyProofResponse = IBaseResponse<IVerifyProofResult>;

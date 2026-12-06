@@ -4433,6 +4433,207 @@
           ]
         }
       ]
+    },
+    {
+      "name": "12. Public Verification",
+      "item": [
+        {
+          "name": "Verify Receipt or Statement Proof (Public)",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/verify?ref=DEP-20261205-8A2F9C&sig=7A3F91C4B802D51E",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "verify"
+              ],
+              "query": [
+                {
+                  "key": "ref",
+                  "value": "DEP-20261205-8A2F9C",
+                  "description": "Canonical receipt/voucher reference (DEP-YYYYMMDD-XXXXXX, PAY-..., or WAV-...)"
+                },
+                {
+                  "key": "sig",
+                  "value": "7A3F91C4B802D51E",
+                  "description": "Optional 16-char HMAC-SHA256 Security Seal from the receipt/QR code"
+                },
+                {
+                  "key": "stmt",
+                  "value": "",
+                  "disabled": true,
+                  "description": "Signed PDF statement snapshot token (encodedPayload.hmacSeal)"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('IBaseResponse structure is valid', function () {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json).to.have.property('success', true);",
+                  "  pm.expect(json).to.have.property('statusCode', 200);",
+                  "  pm.expect(json).to.have.property('message');",
+                  "  pm.expect(json.data).to.have.property('kind');",
+                  "  pm.expect(json.data).to.have.property('verdict');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "response": [
+            {
+              "name": "200 OK — Verified Sealed Receipt",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/verify?ref=DEP-20261205-8A2F9C&sig=7A3F91C4B802D51E",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "verify"
+                  ],
+                  "query": [
+                    {
+                      "key": "ref",
+                      "value": "DEP-20261205-8A2F9C"
+                    },
+                    {
+                      "key": "sig",
+                      "value": "7A3F91C4B802D51E"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Receipt verified with valid cryptographic seal\",\n  \"data\": {\n    \"kind\": \"RECEIPT\",\n    \"verified\": true,\n    \"verdict\": \"VERIFIED_SEALED\",\n    \"receiptNo\": \"DEP-20261205-8A2F9C\",\n    \"sealMatched\": true,\n    \"privacyMasked\": false,\n    \"record\": {\n      \"type\": \"DEPOSIT\",\n      \"typeLabel\": \"Verified Deposit Receipt\",\n      \"memberName\": \"Demo Member\",\n      \"amount\": 1500,\n      \"payoutFee\": 0,\n      \"netAmount\": 1500,\n      \"transactionDate\": \"2026-12-05T06:00:00.000Z\",\n      \"verifiedAt\": \"2026-12-05T08:15:00.000Z\",\n      \"month\": \"2026-12\",\n      \"paymentMethodLabel\": \"bKash\",\n      \"verifiedByName\": \"Demo Admin\",\n      \"verifiedByRole\": \"ADMIN\"\n    }\n  }\n}"
+            },
+            {
+              "name": "200 OK — Verified PDF Statement Snapshot",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/verify?stmt=eyJ2IjoxLCJrIjoiTVMifQ.7A3F91C4B802D51E",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "verify"
+                  ],
+                  "query": [
+                    {
+                      "key": "stmt",
+                      "value": "eyJ2IjoxLCJrIjoiTVMifQ.7A3F91C4B802D51E"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Official statement snapshot verified successfully\",\n  \"data\": {\n    \"kind\": \"STATEMENT\",\n    \"verified\": true,\n    \"verdict\": \"VERIFIED_STATEMENT\",\n    \"seal\": \"7A3F91C4B802D51E\",\n    \"statementType\": \"MEMBER_STATEMENT\",\n    \"issuedAt\": \"2026-12-06T10:00:00.000Z\",\n    \"certifiedSummary\": {\n      \"title\": \"Demo Member\",\n      \"subtitle\": \"Official Member Audit Statement Snapshot\",\n      \"totalDeposited\": 12000,\n      \"totalReturned\": 2000,\n      \"totalCharges\": 150,\n      \"netBalance\": 9850\n    },\n    \"liveComparison\": {\n      \"matchesLiveLedger\": true,\n      \"liveTotalDeposited\": 12000,\n      \"liveTotalReturned\": 2000,\n      \"liveTotalCharges\": 150,\n      \"liveNetBalance\": 9850,\n      \"note\": \"Certified statement totals match the current live member ledger.\"\n    }\n  }\n}"
+            },
+            {
+              "name": "200 OK — Tampered Security Seal",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/verify?ref=DEP-20261205-8A2F9C&sig=FFFFFFFFFFFFFFFF",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "verify"
+                  ],
+                  "query": [
+                    {
+                      "key": "ref",
+                      "value": "DEP-20261205-8A2F9C"
+                    },
+                    {
+                      "key": "sig",
+                      "value": "FFFFFFFFFFFFFFFF"
+                    }
+                  ]
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Cryptographic seal mismatch — possible alteration detected\",\n  \"data\": {\n    \"kind\": \"RECEIPT\",\n    \"verified\": false,\n    \"verdict\": \"TAMPERED_SEAL\",\n    \"receiptNo\": \"DEP-20261205-8A2F9C\",\n    \"sealMatched\": false,\n    \"record\": null\n  }\n}"
+            },
+            {
+              "name": "400 Bad Request — Invalid Reference Format",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/verify?ref=INVALID-REF",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "verify"
+                  ],
+                  "query": [
+                    {
+                      "key": "ref",
+                      "value": "INVALID-REF"
+                    }
+                  ]
+                }
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": false,\n  \"statusCode\": 400,\n  \"message\": \"Invalid receipt reference format. Expected e.g. DEP-20261205-8A2F9C.\",\n  \"data\": null\n}"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
