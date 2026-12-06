@@ -103,8 +103,8 @@ function ReceiptVerificationCard({ result }: { result: IVerifyReceiptResult }) {
 
   return (
     <div className="bg-card border border-border border-t-4 border-t-primary rounded-md overflow-hidden">
-      <div className="px-5 py-4 border-b border-border bg-primary/5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+      <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-border bg-primary/5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-full bg-primary/15 text-primary flex items-center justify-center shrink-0">
             {isSealed ? (
               <ShieldCheck className="w-5 h-5" />
@@ -112,25 +112,25 @@ function ReceiptVerificationCard({ result }: { result: IVerifyReceiptResult }) {
               <CheckCircle2 className="w-5 h-5" />
             )}
           </div>
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-primary block">
+          <div className="min-w-0">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-primary block leading-snug">
               {isSealed
                 ? "Cryptographically Sealed & Verified"
                 : result.privacyMasked
                   ? "Official Record Found (Privacy Masked)"
                   : "Verified in Official Ledger"}
             </span>
-            <p className="text-sm font-semibold text-foreground">
+            <p className="text-sm font-semibold text-foreground break-words">
               {record.typeLabel}
             </p>
           </div>
         </div>
-        <span className="font-mono text-xs font-bold px-2.5 py-1 rounded bg-background border border-border text-foreground">
+        <span className="self-start sm:self-auto font-mono text-xs font-bold px-2.5 py-1 rounded bg-background border border-border text-foreground shrink-0">
           {result.receiptNo}
         </span>
       </div>
 
-      <div className="px-5 py-4 text-center bg-muted/25 border-b border-dashed border-border">
+      <div className="px-4 sm:px-5 py-3.5 sm:py-4 text-center bg-muted/25 border-b border-dashed border-border">
         <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
           {hasFee
             ? "Net Disbursed Amount"
@@ -151,52 +151,52 @@ function ReceiptVerificationCard({ result }: { result: IVerifyReceiptResult }) {
         )}
       </div>
 
-      <div className="p-5 space-y-2.5 text-xs sm:text-sm">
-        <div className="flex items-start justify-between gap-4">
-          <span className="text-muted-foreground">Account Holder</span>
-          <span className="font-semibold text-foreground text-right">
+      <div className="p-4 sm:p-5 space-y-2.5 text-xs sm:text-sm">
+        <div className="flex items-start justify-between gap-3">
+          <span className="text-muted-foreground shrink-0">Account Holder</span>
+          <span className="font-semibold text-foreground text-right min-w-0 break-words">
             {record.memberName}
           </span>
         </div>
 
-        <div className="flex items-start justify-between gap-4">
-          <span className="text-muted-foreground">Transaction Date</span>
-          <span className="font-medium text-foreground text-right">
+        <div className="flex items-start justify-between gap-3">
+          <span className="text-muted-foreground shrink-0">Transaction Date</span>
+          <span className="font-medium text-foreground text-right min-w-0">
             {formatDate(record.transactionDate)}
           </span>
         </div>
 
         {record.month && (
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-muted-foreground">Savings Period</span>
-            <span className="font-medium text-foreground text-right">
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-muted-foreground shrink-0">Savings Period</span>
+            <span className="font-medium text-foreground text-right min-w-0">
               {formatMonthLabel(record.month)}
             </span>
           </div>
         )}
 
         {record.paymentMethodLabel && (
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-muted-foreground">Channel</span>
-            <span className="font-medium text-foreground text-right">
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-muted-foreground shrink-0">Channel</span>
+            <span className="font-medium text-foreground text-right min-w-0">
               {record.paymentMethodLabel}
             </span>
           </div>
         )}
 
         {record.verifiedAt && (
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-muted-foreground">Approved On</span>
-            <span className="font-medium text-foreground text-right">
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-muted-foreground shrink-0">Approved On</span>
+            <span className="font-medium text-foreground text-right min-w-0">
               {formatDateTime(record.verifiedAt)}
             </span>
           </div>
         )}
 
         {(record.verifiedByName || record.verifiedByRole) && (
-          <div className="flex items-start justify-between gap-4 pt-2 border-t border-border/70">
-            <span className="text-muted-foreground">Approved By</span>
-            <span className="font-medium text-foreground text-right">
+          <div className="flex items-start justify-between gap-3 pt-2 border-t border-border/70">
+            <span className="text-muted-foreground shrink-0">Approved By</span>
+            <span className="font-medium text-foreground text-right min-w-0 break-words">
               {record.verifiedByName
                 ? `${record.verifiedByName}${record.verifiedByRole ? ` (${record.verifiedByRole})` : ""}`
                 : `${record.verifiedByRole} Officer`}
@@ -261,23 +261,25 @@ function StatementVerificationCard({
 
   return (
     <div className="bg-card border border-border border-t-4 border-t-primary rounded-md overflow-hidden">
-      <div className="px-5 py-4 border-b border-border bg-primary/5 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+      <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-border bg-primary/5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3">
+        <div className="flex items-start sm:items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-full bg-primary/15 text-primary flex items-center justify-center shrink-0">
             <FileCheck2 className="w-5 h-5" />
           </div>
-          <div>
+          <div className="min-w-0">
             <span className="text-[11px] font-bold uppercase tracking-wider text-primary block">
               Authentic PDF Statement Snapshot
             </span>
-            <h2 className="text-sm sm:text-base font-bold text-foreground">
+            <h2 className="text-sm sm:text-base font-bold text-foreground break-words">
               {summary.title}
             </h2>
-            <p className="text-xs text-muted-foreground">{summary.subtitle}</p>
+            <p className="text-xs text-muted-foreground break-words">
+              {summary.subtitle}
+            </p>
           </div>
         </div>
         {result.seal && (
-          <div className="text-right">
+          <div className="sm:text-right shrink-0">
             <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
               Seal ID
             </span>
@@ -288,37 +290,37 @@ function StatementVerificationCard({
         )}
       </div>
 
-      <div className="p-5 space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="rounded border border-border bg-muted/25 p-3">
+      <div className="p-4 sm:p-5 space-y-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+          <div className="rounded border border-border bg-muted/25 p-2.5 sm:p-3 min-w-0">
             <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
               Total Saved
             </span>
-            <span className="text-sm sm:text-base font-bold font-money text-foreground mt-0.5 block">
+            <span className="text-sm sm:text-base font-bold font-money text-foreground mt-0.5 block break-words">
               {formatTaka(summary.totalDeposited)}
             </span>
           </div>
-          <div className="rounded border border-border bg-muted/25 p-3">
+          <div className="rounded border border-border bg-muted/25 p-2.5 sm:p-3 min-w-0">
             <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
               Returned
             </span>
-            <span className="text-sm sm:text-base font-bold font-money text-foreground mt-0.5 block">
+            <span className="text-sm sm:text-base font-bold font-money text-foreground mt-0.5 block break-words">
               {formatTaka(summary.totalReturned)}
             </span>
           </div>
-          <div className="rounded border border-border bg-muted/25 p-3">
+          <div className="rounded border border-border bg-muted/25 p-2.5 sm:p-3 min-w-0">
             <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
               Charges
             </span>
-            <span className="text-sm sm:text-base font-bold font-money text-foreground mt-0.5 block">
+            <span className="text-sm sm:text-base font-bold font-money text-foreground mt-0.5 block break-words">
               {formatTaka(summary.totalCharges)}
             </span>
           </div>
-          <div className="rounded border border-primary/30 bg-primary/5 p-3">
+          <div className="rounded border border-primary/30 bg-primary/5 p-2.5 sm:p-3 min-w-0">
             <span className="text-[10px] uppercase tracking-wider text-primary font-semibold block">
               Certified Net
             </span>
-            <span className="text-sm sm:text-base font-bold font-money text-primary mt-0.5 block">
+            <span className="text-sm sm:text-base font-bold font-money text-primary mt-0.5 block break-words">
               {formatTaka(summary.netBalance)}
             </span>
           </div>
@@ -381,6 +383,7 @@ export default function VerifyProofClient() {
   const [draftRef, setDraftRef] = useState<string | null>(null);
   const [draftSig, setDraftSig] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [manualLookupOpen, setManualLookupOpen] = useState(false);
 
   const refInput = draftRef !== null ? draftRef : urlRef;
   const sigInput = draftSig !== null ? draftSig : urlSig;
@@ -452,6 +455,7 @@ export default function VerifyProofClient() {
     setDraftRef("");
     setDraftSig("");
     setValidationError(null);
+    setManualLookupOpen(true);
     lastQueryKeyRef.current = "";
     reset();
     router.replace("/verify");
@@ -459,15 +463,124 @@ export default function VerifyProofClient() {
 
   const result = data?.data;
   const hasActiveResult = Boolean((urlRef || urlStmt) && result);
+  const showForm = !hasActiveResult || manualLookupOpen;
+
+  const lookupForm = (
+    <form
+      onSubmit={handleSubmit}
+      className="bg-card border border-border rounded-md p-4 sm:p-5 space-y-3.5"
+    >
+      {urlStmt && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-primary">
+          <span className="font-medium">
+            Inspecting signed PDF statement QR token
+          </span>
+          <button
+            type="button"
+            onClick={handleReset}
+            className="font-semibold underline hover:no-underline cursor-pointer shrink-0"
+          >
+            Check a Receipt Instead
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+        <div className="sm:col-span-7 space-y-1">
+          <label
+            htmlFor="verify-ref-input"
+            className="text-xs font-medium text-foreground block"
+          >
+            Receipt / Voucher Reference
+          </label>
+          <input
+            id="verify-ref-input"
+            type="text"
+            value={refInput}
+            onChange={(e) => {
+              setDraftRef(e.target.value.toUpperCase());
+              setValidationError(null);
+            }}
+            placeholder="e.g. DEP-20261205-8A2F9C"
+            autoComplete="off"
+            spellCheck={false}
+            className="w-full h-10 px-3 rounded border border-input bg-background font-mono text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary"
+          />
+        </div>
+
+        <div className="sm:col-span-5 space-y-1">
+          <label
+            htmlFor="verify-sig-input"
+            className="text-xs font-medium text-foreground block"
+          >
+            Security Seal{" "}
+            <span className="text-muted-foreground font-normal">
+              (Optional)
+            </span>
+          </label>
+          <input
+            id="verify-sig-input"
+            type="text"
+            value={sigInput}
+            onChange={(e) => {
+              setDraftSig(e.target.value.toUpperCase());
+              setValidationError(null);
+            }}
+            placeholder="16-char Seal Code"
+            maxLength={16}
+            autoComplete="off"
+            spellCheck={false}
+            className="w-full h-10 px-3 rounded border border-input bg-background font-mono text-base sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary"
+          />
+        </div>
+      </div>
+
+      {validationError && (
+        <p className="text-xs text-destructive font-medium">
+          {validationError}
+        </p>
+      )}
+
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-1">
+        <span className="text-[11px] text-muted-foreground leading-snug">
+          Prefixes:{" "}
+          <code className="font-mono text-foreground">DEP-</code> Deposit,{" "}
+          <code className="font-mono text-foreground">PAY-</code> Return,{" "}
+          <code className="font-mono text-foreground">WAV-</code> Waiver
+        </span>
+
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          {(refInput || sigInput || urlStmt) && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1 h-10 sm:h-9 px-3 rounded border border-border bg-background text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Clear
+            </button>
+          )}
+          <button
+            type="submit"
+            disabled={isFetching}
+            className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 h-10 sm:h-9 px-4 rounded bg-primary text-primary-foreground text-xs font-semibold hover:bg-brand-dark disabled:opacity-60 cursor-pointer"
+          >
+            <Search className="w-3.5 h-3.5" />
+            {isFetching ? "Verifying..." : "Verify Proof"}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {/* Minimal top verification bar */}
       <header className="border-b border-border bg-card">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+        <div className="max-w-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <Link
             href="/"
-            className="inline-flex items-center gap-2.5 min-w-0 cursor-pointer"
+            className="inline-flex items-center gap-2 min-w-0 cursor-pointer"
           >
             <div className="relative h-7 w-24 shrink-0">
               <Image
@@ -480,15 +593,15 @@ export default function VerifyProofClient() {
                 unoptimized={siteConfig.logoUrl.startsWith("http")}
               />
             </div>
-            <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-primary/25 bg-primary/10 text-primary">
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border border-primary/25 bg-primary/10 text-primary shrink-0">
               <ShieldCheck className="w-3 h-3" />
-              Ledger Verify
+              Verify
             </span>
           </Link>
 
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
           >
             <span>Open App</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -496,14 +609,14 @@ export default function VerifyProofClient() {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-5">
+      <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-4 sm:space-y-5">
         {/* Compact Intro */}
-        <div className="space-y-1.5">
+        <div className="space-y-1">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
-            <QrCode className="w-4 h-4" />
+            <QrCode className="w-4 h-4 shrink-0" />
             <span>Tamper-Proof Receipt &amp; Statement Verification</span>
           </div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
+          <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-foreground">
             Verify {siteConfig.siteName} Ledger Proof
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
@@ -513,114 +626,7 @@ export default function VerifyProofClient() {
           </p>
         </div>
 
-        {/* Manual Receipt Lookup Form */}
-        <form
-          onSubmit={handleSubmit}
-          className="bg-card border border-border rounded-md p-4 sm:p-5 space-y-3.5"
-        >
-          {urlStmt && (
-            <div className="flex items-center justify-between gap-2 rounded border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-primary">
-              <span className="font-medium">
-                Inspecting signed PDF statement QR token
-              </span>
-              <button
-                type="button"
-                onClick={handleReset}
-                className="font-semibold underline hover:no-underline cursor-pointer shrink-0"
-              >
-                Check a Receipt Instead
-              </button>
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-7 space-y-1">
-              <label
-                htmlFor="verify-ref-input"
-                className="text-xs font-medium text-foreground block"
-              >
-                Receipt / Voucher Reference
-              </label>
-              <input
-                id="verify-ref-input"
-                type="text"
-                value={refInput}
-                onChange={(e) => {
-                  setDraftRef(e.target.value.toUpperCase());
-                  setValidationError(null);
-                }}
-                placeholder="e.g. DEP-20261205-8A2F9C"
-                autoComplete="off"
-                spellCheck={false}
-                className="w-full h-9 px-3 rounded border border-input bg-background font-mono text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary"
-              />
-            </div>
-
-            <div className="sm:col-span-5 space-y-1">
-              <label
-                htmlFor="verify-sig-input"
-                className="text-xs font-medium text-foreground block"
-              >
-                Security Seal{" "}
-                <span className="text-muted-foreground font-normal">
-                  (Optional)
-                </span>
-              </label>
-              <input
-                id="verify-sig-input"
-                type="text"
-                value={sigInput}
-                onChange={(e) => {
-                  setDraftSig(e.target.value.toUpperCase());
-                  setValidationError(null);
-                }}
-                placeholder="16-char Seal Code"
-                maxLength={16}
-                autoComplete="off"
-                spellCheck={false}
-                className="w-full h-9 px-3 rounded border border-input bg-background font-mono text-xs sm:text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/25 focus:border-primary"
-              />
-            </div>
-          </div>
-
-          {validationError && (
-            <p className="text-xs text-destructive font-medium">
-              {validationError}
-            </p>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <span className="text-[11px] text-muted-foreground">
-              Supported prefixes:{" "}
-              <code className="font-mono text-foreground">DEP-</code> Deposit,{" "}
-              <code className="font-mono text-foreground">PAY-</code> Return,{" "}
-              <code className="font-mono text-foreground">WAV-</code> Waiver
-            </span>
-
-            <div className="flex items-center gap-2 ml-auto">
-              {(refInput || sigInput || urlStmt) && (
-                <button
-                  type="button"
-                  onClick={handleReset}
-                  className="inline-flex items-center gap-1 h-9 px-3 rounded border border-border bg-background text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Clear
-                </button>
-              )}
-              <button
-                type="submit"
-                disabled={isFetching}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded bg-primary text-primary-foreground text-xs font-semibold hover:bg-brand-dark disabled:opacity-60 cursor-pointer"
-              >
-                <Search className="w-3.5 h-3.5" />
-                {isFetching ? "Verifying..." : "Verify Proof"}
-              </button>
-            </div>
-          </div>
-        </form>
-
-        {/* Verification Results */}
+        {/* Verification Results prioritized above fold when arriving from a QR link */}
         {isFetching && <InlineLoader text="Checking live cryptographic proof..." />}
 
         {!isFetching && error && (
@@ -631,14 +637,29 @@ export default function VerifyProofClient() {
         )}
 
         {!isFetching && !error && hasActiveResult && result && (
-          <>
+          <div className="space-y-3">
             {result.kind === "RECEIPT" ? (
               <ReceiptVerificationCard result={result} />
             ) : (
               <StatementVerificationCard result={result} />
             )}
-          </>
+
+            {!showForm && (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setManualLookupOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-border bg-card text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+                >
+                  <Search className="w-3.5 h-3.5" />
+                  Verify Another Receipt or Edit Code
+                </button>
+              </div>
+            )}
+          </div>
         )}
+
+        {showForm && lookupForm}
       </main>
     </div>
   );
