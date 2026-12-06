@@ -70,10 +70,10 @@ async function buildQrDataUrl(text?: string | null): Promise<string | null> {
   try {
     const QRCode = await import("qrcode");
     return await QRCode.toDataURL(text, {
-      width: 180,
-      margin: 1,
-      errorCorrectionLevel: "M",
-      color: { dark: "#072A1F", light: "#FFFFFF" },
+      width: 360,
+      margin: 2,
+      errorCorrectionLevel: "L",
+      color: { dark: "#000000", light: "#FFFFFF" },
     });
   } catch {
     return null;
@@ -425,7 +425,7 @@ function drawEditorialHeader(
   } = opts;
   const rightEdge = pageWidth - marginX;
   const textStartX = logoDataUrl ? marginX + 34 : marginX;
-  const headerTextRightX = qrDataUrl ? rightEdge - 44 : rightEdge;
+  const headerTextRightX = qrDataUrl ? rightEdge - 58 : rightEdge;
 
   if (logoDataUrl) {
     doc.addImage(logoDataUrl, "PNG", marginX, 34, 26, 26);
@@ -433,8 +433,8 @@ function drawEditorialHeader(
   if (qrDataUrl) {
     doc.setDrawColor(LINE_SUBTLE[0], LINE_SUBTLE[1], LINE_SUBTLE[2]);
     doc.setLineWidth(0.5);
-    doc.rect(rightEdge - 37, 32, 37, 37);
-    doc.addImage(qrDataUrl, "PNG", rightEdge - 35.5, 33.5, 34, 34);
+    doc.rect(rightEdge - 50, 26, 50, 50);
+    doc.addImage(qrDataUrl, "PNG", rightEdge - 49, 27, 48, 48);
   }
 
   drawText(brandName, textStartX, 46, {
@@ -464,9 +464,10 @@ function drawEditorialHeader(
     align: "right",
   });
 
+  const dividerY = qrDataUrl ? 82 : 76;
   doc.setDrawColor(LINE_SUBTLE[0], LINE_SUBTLE[1], LINE_SUBTLE[2]);
   doc.setLineWidth(0.6);
-  doc.line(marginX, 76, rightEdge, 76);
+  doc.line(marginX, dividerY, rightEdge, dividerY);
 }
 
 /**
@@ -839,14 +840,14 @@ export async function exportMonthlyMatrixPdf(
   );
 
   // Unified 4-column summary strip
-  drawFourColumnSummaryStrip(doc, drawText, marginX, 88, contentWidth, [
+  drawFourColumnSummaryStrip(doc, drawText, marginX, 90, contentWidth, [
     { label: "TOTAL SAVED", value: formatLedgerMoney(grandSaved) },
     { label: "TOTAL RETURNED", value: formatLedgerMoney(grandReturned) },
     { label: "TOTAL CHARGES", value: formatLedgerMoney(grandCharges) },
     { label: "NET BALANCE", value: formatLedgerMoney(grandNet), accent: true },
   ]);
 
-  let y = 148;
+  let y = 150;
   drawText("MEMBER SUMMARY", marginX, y, {
     fontSize: 8,
     bold: true,

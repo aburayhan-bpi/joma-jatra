@@ -159,21 +159,21 @@ function ReceiptVoucherCard({
       }`}
     >
       {/* Crisp letterhead with dynamic brand logo and canonical receipt ID */}
-      <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-border bg-card">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="relative h-8 w-28 shrink-0">
+      <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-border bg-card">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="relative h-7 w-24 shrink-0">
             <Image
               src={logoUrl}
               alt={siteName}
               fill
-              sizes="112px"
+              sizes="96px"
               loading="eager"
               className="object-contain object-left"
               unoptimized={logoUrl.startsWith("http")}
             />
           </div>
         </div>
-        <div className="text-right shrink-0">
+        <div className="text-right shrink-0 flex items-center gap-2.5 sm:block">
           <span
             className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
               isReturn || isWaiver
@@ -184,15 +184,15 @@ function ReceiptVoucherCard({
             <ShieldCheck className="w-3 h-3" />
             {badgeLabel}
           </span>
-          <p className="font-mono text-xs font-bold text-foreground mt-1">
+          <p className="font-mono text-xs font-bold text-foreground sm:mt-0.5">
             {receipt.receiptNo}
           </p>
         </div>
       </div>
 
       {/* Hero amount stamp with dashed voucher divider */}
-      <div className="px-4 sm:px-5 py-4 text-center bg-muted/35 border-b border-dashed border-border">
-        <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+      <div className="px-4 py-2.5 text-center bg-muted/35 border-b border-dashed border-border">
+        <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
           {fee > 0
             ? "Net Disbursed"
             : isWaiver
@@ -202,58 +202,66 @@ function ReceiptVoucherCard({
                 : "Confirmed Savings"}
         </p>
         <p
-          className={`text-2xl sm:text-3xl font-bold font-money mt-1 ${heroColor}`}
+          className={`text-xl sm:text-2xl font-bold font-money mt-0.5 ${heroColor}`}
         >
           {formatTaka(fee > 0 ? netDisbursed : receipt.amount)}
         </p>
         {fee > 0 && (
-          <p className="text-[11px] text-muted-foreground font-money mt-1">
+          <p className="text-[11px] text-muted-foreground font-money mt-0.5">
             Gross Settled {formatTaka(receipt.amount)} · Fee{" "}
             {formatTaka(fee)}
           </p>
         )}
       </div>
 
-      {/* Structured voucher metadata */}
-      <div className="px-4 sm:px-5 py-3.5 space-y-2.5 text-xs">
-        <div className="flex items-start justify-between gap-4">
-          <span className="text-muted-foreground">Member</span>
-          <span className="font-semibold text-foreground text-right">
+      {/* Compact 2-column voucher metadata */}
+      <div className="px-4 py-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+        <div>
+          <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
+            Member
+          </span>
+          <span className="font-semibold text-foreground block truncate">
             {receipt.memberName}
           </span>
         </div>
 
-        <div className="flex items-start justify-between gap-4">
-          <span className="text-muted-foreground">Transaction Date</span>
-          <span className="font-medium text-foreground text-right">
+        <div className="text-right">
+          <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
+            Transaction Date
+          </span>
+          <span className="font-medium text-foreground block">
             {formatDate(receipt.date)}
           </span>
         </div>
 
         {receipt.month && (
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-muted-foreground">Savings Month</span>
-            <span className="font-medium text-foreground text-right">
+          <div>
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
+              Savings Month
+            </span>
+            <span className="font-medium text-foreground block">
               {formatMonthLabel(receipt.month)}
             </span>
           </div>
         )}
 
         {receipt.returnTypeLabel && (
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-muted-foreground">Settlement Type</span>
-            <span className="font-medium text-foreground text-right">
+          <div>
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
+              Settlement Type
+            </span>
+            <span className="font-medium text-foreground block">
               {receipt.returnTypeLabel}
             </span>
           </div>
         )}
 
         {(receipt.paymentAccountName || receipt.paymentMethod) && (
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-muted-foreground">
+          <div className={receipt.month || receipt.returnTypeLabel ? "text-right" : ""}>
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
               {isReturn ? "Paid From" : "Payment Account"}
             </span>
-            <span className="font-medium text-foreground text-right">
+            <span className="font-medium text-foreground block truncate">
               {receipt.paymentAccountName ||
                 getPaymentMethodLabel(receipt.paymentMethod || "")}
               {receipt.paymentAccountName && receipt.paymentMethod
@@ -264,64 +272,65 @@ function ReceiptVoucherCard({
         )}
 
         {receipt.recipientAccount && (
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-muted-foreground">Recipient Account</span>
-            <span className="font-mono font-medium text-foreground text-right break-all">
+          <div>
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
+              Recipient Account
+            </span>
+            <span className="font-mono font-medium text-foreground block break-all">
               {receipt.recipientAccount}
             </span>
           </div>
         )}
 
         {receipt.trxId && (
-          <div className="flex items-start justify-between gap-4">
-            <span className="text-muted-foreground">TrxID</span>
-            <span className="font-mono font-semibold text-foreground text-right break-all">
+          <div>
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
+              TrxID
+            </span>
+            <span className="font-mono font-semibold text-foreground block break-all">
               {receipt.trxId}
             </span>
           </div>
         )}
 
         {receipt.verifiedByName && (
-          <div className="flex items-start justify-between gap-4 pt-2 border-t border-border/70">
-            <span className="text-muted-foreground">Verified By</span>
-            <span className="text-right">
-              <span className="font-semibold text-foreground">
-                {receipt.verifiedByName}
-              </span>
-              {receipt.verifiedByRole && (
-                <span className="text-muted-foreground">
-                  {" "}
-                  ({receipt.verifiedByRole})
-                </span>
-              )}
-              {receipt.verifiedAt && (
-                <span className="block text-[11px] text-muted-foreground">
-                  {formatDateTime(receipt.verifiedAt)}
-                </span>
-              )}
+          <div className="text-right col-start-2">
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
+              Verified By
             </span>
+            <span className="font-semibold text-foreground block truncate">
+              {receipt.verifiedByName}
+              {receipt.verifiedByRole ? ` (${receipt.verifiedByRole})` : ""}
+            </span>
+            {receipt.verifiedAt && (
+              <span className="block text-[10px] text-muted-foreground">
+                {formatDateTime(receipt.verifiedAt)}
+              </span>
+            )}
           </div>
         )}
 
         {receipt.note && (
-          <div className="pt-2 border-t border-border/70">
-            <span className="text-muted-foreground block mb-0.5">Note</span>
-            <p className="text-foreground bg-muted/40 border border-border rounded px-2.5 py-1.5">
+          <div className="col-span-2 pt-1.5 border-t border-border/70">
+            <span className="text-[10px] uppercase tracking-wider text-muted-foreground block mb-0.5">
+              Note
+            </span>
+            <p className="text-foreground bg-muted/40 border border-border rounded px-2.5 py-1 text-xs leading-snug">
               {receipt.note}
             </p>
           </div>
         )}
       </div>
 
-      {/* Tamper-proof QR verification strip */}
-      <div className="px-4 sm:px-5 py-3 bg-muted/20 border-t border-dashed border-border flex items-center justify-between gap-3">
+      {/* High-contrast, large-quiet-zone QR verification strip */}
+      <div className="px-4 py-2.5 bg-muted/20 border-t border-dashed border-border flex items-center justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-foreground">
             <QrCode className="w-3.5 h-3.5 text-primary shrink-0" />
-            <span>Tamper-Proof Verification</span>
+            <span>Tamper-Proof QR Verification</span>
           </div>
           <p className="text-[11px] text-muted-foreground leading-snug">
-            Scan QR code or check{" "}
+            Scan with phone camera or check{" "}
             <span className="font-mono font-semibold text-foreground">
               {receipt.receiptNo}
             </span>{" "}
@@ -337,12 +346,12 @@ function ReceiptVoucherCard({
           )}
         </div>
         {qrDataUrl && (
-          <div className="relative w-16 h-16 shrink-0 rounded border border-border bg-white p-1">
+          <div className="relative w-24 h-24 shrink-0 rounded border border-border bg-white p-1 shadow-xs">
             <Image
               src={qrDataUrl}
               alt={`Verify ${receipt.receiptNo}`}
-              width={64}
-              height={64}
+              width={96}
+              height={96}
               unoptimized
               loading="eager"
               className="w-full h-full object-contain"
@@ -352,7 +361,7 @@ function ReceiptVoucherCard({
       </div>
 
       {/* Footer note */}
-      <div className="px-4 sm:px-5 py-2.5 bg-muted/40 border-t border-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+      <div className="px-4 py-2 bg-muted/40 border-t border-border flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
         <span>Official {siteName} Ledger Proof</span>
         {supportEmail && <span>{supportEmail}</span>}
       </div>
@@ -393,10 +402,10 @@ export default function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
     import("qrcode")
       .then((QRCode) =>
         QRCode.toDataURL(targetUrl, {
-          width: 180,
-          margin: 1,
-          errorCorrectionLevel: "M",
-          color: { dark: "#072A1F", light: "#FFFFFF" },
+          width: 320,
+          margin: 2,
+          errorCorrectionLevel: "L",
+          color: { dark: "#000000", light: "#FFFFFF" },
         }),
       )
       .then((dataUrl) => {
@@ -469,10 +478,10 @@ export default function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
         subtitle={
           receipt ? `Ref: ${receipt.receiptNo} · ${receipt.memberName}` : undefined
         }
-        className="max-w-lg"
+        className="max-w-xl"
       >
         {receipt && (
-          <div className="space-y-4">
+          <div className="space-y-3">
             <ReceiptVoucherCard
               receipt={receipt}
               siteName={siteConfig.siteName}
@@ -481,37 +490,48 @@ export default function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
               qrDataUrl={qrDataUrl}
             />
 
-            {/* Optional proof screenshot preview kept cleanly outside print voucher */}
+            {/* Compact proof screenshot thumbnail kept cleanly outside print voucher */}
             {receipt.proofImage && (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-muted-foreground">
-                    Attached Payment Proof
-                  </span>
+              <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/20 p-2">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <a
                     href={receipt.proofImage}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-medium text-primary hover:text-brand-dark cursor-pointer"
+                    className="relative w-11 h-11 shrink-0 rounded border border-border bg-background overflow-hidden cursor-pointer"
+                    title="Open proof screenshot"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Open Full Size
+                    <Image
+                      src={receipt.proofImage}
+                      alt={`${receipt.receiptNo} proof`}
+                      fill
+                      sizes="44px"
+                      className="object-cover"
+                    />
                   </a>
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-foreground">
+                      Attached Payment Proof
+                    </p>
+                    <p className="text-[11px] text-muted-foreground truncate">
+                      Uploaded receipt / screenshot preview
+                    </p>
+                  </div>
                 </div>
-                <div className="relative w-full h-44 rounded-md border border-border bg-background overflow-hidden">
-                  <Image
-                    src={receipt.proofImage}
-                    alt={`${receipt.receiptNo} proof`}
-                    fill
-                    sizes="(max-width: 768px) 95vw, 480px"
-                    className="object-contain p-1.5"
-                  />
-                </div>
+                <a
+                  href={receipt.proofImage}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-border bg-card text-xs font-medium text-primary hover:bg-muted cursor-pointer shrink-0"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Open Full Size
+                </a>
               </div>
             )}
 
             {/* Quick user actions */}
-            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-border">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1.5 border-t border-border">
               <Link
                 href={verifyPath}
                 target="_blank"
