@@ -688,7 +688,8 @@ export async function exportMonthlyMatrixExcel(
     "Member ID",
     ...matrix.months.map((m) => formatMonthLabel(m.month)),
     "All-Time Saved (BDT)",
-    "All-Time Returned (BDT)",
+    "Cash Returned (BDT)",
+    "Donated / Waived (BDT)",
     "All-Time Charges (BDT)",
     "All-Time Net (BDT)",
   ];
@@ -704,7 +705,8 @@ export async function exportMonthlyMatrixExcel(
       return cell === null ? "—" : roundCurrency(cell.amount);
     }),
     roundCurrency(row.totalDeposited),
-    roundCurrency(row.totalReturned),
+    roundCurrency(Math.max(0, row.totalReturned - (row.totalDonatedWaived || 0))),
+    roundCurrency(row.totalDonatedWaived || 0),
     roundCurrency(row.totalCharges || 0),
     roundCurrency(row.netBalance),
   ]);
@@ -718,7 +720,16 @@ export async function exportMonthlyMatrixExcel(
     "",
     ...matrix.months.map((m) => roundCurrency(m.collectedAmount)),
     roundCurrency(matrix.rows.reduce((sum, r) => sum + r.totalDeposited, 0)),
-    roundCurrency(matrix.rows.reduce((sum, r) => sum + r.totalReturned, 0)),
+    roundCurrency(
+      matrix.rows.reduce(
+        (sum, r) =>
+          sum + Math.max(0, r.totalReturned - (r.totalDonatedWaived || 0)),
+        0,
+      ),
+    ),
+    roundCurrency(
+      matrix.rows.reduce((sum, r) => sum + (r.totalDonatedWaived || 0), 0),
+    ),
     roundCurrency(matrix.rows.reduce((sum, r) => sum + (r.totalCharges || 0), 0)),
     roundCurrency(matrix.rows.reduce((sum, r) => sum + r.netBalance, 0)),
   ]);
@@ -829,8 +840,15 @@ export async function exportMonthlyMatrixPdf(
   const grandSaved = roundCurrency(
     matrix.rows.reduce((sum, r) => sum + r.totalDeposited, 0),
   );
-  const grandReturned = roundCurrency(
-    matrix.rows.reduce((sum, r) => sum + r.totalReturned, 0),
+  const grandCashReturned = roundCurrency(
+    matrix.rows.reduce(
+      (sum, r) =>
+        sum + Math.max(0, r.totalReturned - (r.totalDonatedWaived || 0)),
+      0,
+    ),
+  );
+  const grandDonated = roundCurrency(
+    matrix.rows.reduce((sum, r) => sum + (r.totalDonatedWaived || 0), 0),
   );
   const grandCharges = roundCurrency(
     matrix.rows.reduce((sum, r) => sum + (r.totalCharges || 0), 0),
@@ -842,8 +860,13 @@ export async function exportMonthlyMatrixPdf(
   // Unified 4-column summary strip
   drawFourColumnSummaryStrip(doc, drawText, marginX, 90, contentWidth, [
     { label: "TOTAL SAVED", value: formatLedgerMoney(grandSaved) },
-    { label: "TOTAL RETURNED", value: formatLedgerMoney(grandReturned) },
-    { label: "TOTAL CHARGES", value: formatLedgerMoney(grandCharges) },
+    {
+      label: "CASH RETURNED",
+      value: formatLedgerMoney(grandCashReturned),
+    },
+    grandDonated > 0 && grandCharges === 0
+      ? { label: "DONATED RESERVE", value: formatLedgerMoney(grandDonated) }
+      : { label: "TOTAL CHARGES", value: formatLedgerMoney(grandCharges) },
     { label: "NET BALANCE", value: formatLedgerMoney(grandNet), accent: true },
   ]);
 
@@ -865,19 +888,24 @@ export async function exportMonthlyMatrixPdf(
 
     const textY = topY + 12.5;
     drawText("MEMBER", marginX + 6, textY, { fontSize: 7.5, color: INK_MUTED });
-    drawText("ROLE", marginX + 185, textY, { fontSize: 7.5, color: INK_MUTED });
-    drawText("STATUS", marginX + 260, textY, { fontSize: 7.5, color: INK_MUTED });
-    drawText("SAVED", marginX + 410, textY, {
+    drawText("ROLE", marginX + 170, textY, { fontSize: 7.5, color: INK_MUTED });
+    drawText("STATUS", marginX + 235, textY, { fontSize: 7.5, color: INK_MUTED });
+    drawText("SAVED", marginX + 385, textY, {
       fontSize: 7.5,
       color: INK_MUTED,
       align: "right",
     });
-    drawText("RETURNED", marginX + 520, textY, {
+    drawText("RETURNED", marginX + 480, textY, {
       fontSize: 7.5,
       color: INK_MUTED,
       align: "right",
     });
-    drawText("CHARGES", marginX + 630, textY, {
+    drawText("DONATED", marginX + 575, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+    drawText("CHARGES", marginX + 665, textY, {
       fontSize: 7.5,
       color: INK_MUTED,
       align: "right",
@@ -893,7 +921,7 @@ export async function exportMonthlyMatrixPdf(
   y += 19;
 
   for (const row of matrix.rows) {
-    const nameLines = drawText.getWrappedLines(row.name, 170, 8.5, false);
+    const nameLines = drawText.getWrappedLines(row.name, 155, 8.5, false);
     const rowLineHeight = 11.5;
     const rowHeight = Math.max(
       19,
@@ -907,29 +935,38 @@ export async function exportMonthlyMatrixPdf(
       y += 19;
     }
 
+    const rowDonated = roundCurrency(row.totalDonatedWaived || 0);
+    const rowCashReturned = roundCurrency(
+      Math.max(0, row.totalReturned - rowDonated),
+    );
     const textY = y + 13;
     drawText(row.name, marginX + 6, textY, {
       fontSize: 8.5,
       color: INK_DARK,
-      maxWidth: 170,
+      maxWidth: 155,
       lineHeight: rowLineHeight,
     });
-    drawText(row.role, marginX + 185, textY, { fontSize: 8, color: INK_BODY });
-    drawText(row.status, marginX + 260, textY, {
+    drawText(row.role, marginX + 170, textY, { fontSize: 8, color: INK_BODY });
+    drawText(row.status, marginX + 235, textY, {
       fontSize: 8,
       color: row.status === "ACTIVE" ? INK_EMERALD : INK_MUTED,
     });
-    drawText(formatLedgerMoney(row.totalDeposited), marginX + 410, textY, {
+    drawText(formatLedgerMoney(row.totalDeposited), marginX + 385, textY, {
       fontSize: 8.5,
       color: INK_BODY,
       align: "right",
     });
-    drawText(formatLedgerMoney(row.totalReturned), marginX + 520, textY, {
+    drawText(formatLedgerMoney(rowCashReturned), marginX + 480, textY, {
       fontSize: 8.5,
       color: INK_BODY,
       align: "right",
     });
-    drawText(formatLedgerMoney(row.totalCharges || 0), marginX + 630, textY, {
+    drawText(formatLedgerMoney(rowDonated), marginX + 575, textY, {
+      fontSize: 8.5,
+      color: INK_BODY,
+      align: "right",
+    });
+    drawText(formatLedgerMoney(row.totalCharges || 0), marginX + 665, textY, {
       fontSize: 8.5,
       color: INK_BODY,
       align: "right",

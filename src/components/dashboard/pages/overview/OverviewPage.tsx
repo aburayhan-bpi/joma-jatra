@@ -26,6 +26,7 @@ import {
   formatMonthLabel,
   formatTaka,
   getApiErrorMessage,
+  getPaymentMethodColor,
   getPaymentMethodLabel,
 } from "@/utils/formatMoney";
 import {
@@ -64,7 +65,7 @@ import type { OverviewInfoCardKey } from "./FundCardInfoModal";
 const OverviewSavingsChart = dynamic(() => import("./OverviewSavingsChart"), {
   ssr: false,
   loading: () => (
-    <div className="h-64 w-full rounded bg-muted/30 animate-pulse" />
+    <div className="flex-1 min-h-[220px] w-full rounded bg-muted/30 animate-pulse" />
   ),
 });
 
@@ -163,7 +164,7 @@ export default function OverviewPage() {
   const { fundSummary, currentMonth, groupMission, accountBalances, counts, mySavings } =
     summary;
 
-  // Prepare recent 6 months chart data up to the current month (or any month with activity)
+  // Prepare recent 6 months chart data & non-repetitive ledger pulse insights
   const currentMonthKey = currentMonth.month;
   const relevantMonths = (matrixRes?.data?.months || []).filter(
     (m) =>
@@ -171,9 +172,80 @@ export default function OverviewPage() {
   );
   const chartData = relevantMonths.slice(-6).map((m) => ({
     month: formatMonthLabel(m.month).replace(/\s\d{4}$/, ""),
+    fullMonth: formatMonthLabel(m.month),
     collected: m.collectedAmount,
     target: m.targetAmount,
+    depositCount: m.depositCount,
+    progressPercent: m.progressPercent,
   }));
+
+  const positiveChannels = (summary.methodBalances || [])
+    .filter((m) => m.balance > 0)
+    .sort((a, b) => b.balance - a.balance);
+  const totalChannelCash = positiveChannels.reduce(
+    (sum, m) => sum + m.balance,
+    0,
+  );
+
+  const activeMatrixRows = (matrixRes?.data?.rows || []).filter(
+    (r) => r.status === "ACTIVE" && !r.isDeleted,
+  );
+  const totalActiveSavors =
+    activeMatrixRows.length > 0
+      ? activeMatrixRows.length
+      : counts.activeMembersCount;
+  const paidThisMonthCount = activeMatrixRows.filter(
+    (r) => (r.monthlyBreakdown?.[currentMonthKey]?.amount || 0) > 0,
+  ).length;
+  const unpaidThisMonthCount = Math.max(
+    0,
+    totalActiveSavors - paidThisMonthCount,
+  );
+  const participationPercent =
+    totalActiveSavors > 0
+      ? Math.round((paidThisMonthCount / totalActiveSavors) * 100)
+      : 0;
+
+  const currentMonthShort = formatMonthLabel(currentMonth.month).replace(
+    /\s\d{4}$/,
+    "",
+  );
+  const activeMemberPoolSum =
+    fundSummary.activeMemberBalancesSum ??
+    Math.max(0, fundSummary.activeNetFund - fundSummary.totalDonatedWaivers);
+  const avgMemberNetBalance =
+    totalActiveSavors > 0
+      ? Math.round(activeMemberPoolSum / totalActiveSavors)
+      : 0;
+  const topContributor =
+    activeMatrixRows.length > 0
+      ? [...activeMatrixRows].sort(
+          (a, b) =>
+            b.netBalance - a.netBalance || b.totalDeposited - a.totalDeposited,
+        )[0]
+      : null;
+  const topContributorShortName = (() => {
+    const parts = (topContributor?.name || "").trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return "";
+    const firstLower = parts[0].toLowerCase().replace(/\.$/, "");
+    if (
+      parts.length > 1 &&
+      ["md", "mohammad", "muhammad", "abu", "sk"].includes(firstLower)
+    ) {
+      return `${parts[0]} ${parts[1]}`;
+    }
+    return parts[0];
+  })();
+  const totalPendingRequests =
+    counts.pendingDepositsCount + counts.pendingReturnsCount;
+  const latestDeposit = summary.latestDeposit ?? null;
+  const latestDepositDateLabel = latestDeposit
+    ? new Date(latestDeposit.depositDate).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        timeZone: "Asia/Dhaka",
+      })
+    : null;
 
   const pendingDeposits = summary.pendingQueue?.deposits || [];
   const pendingReturns = summary.pendingQueue?.returns || [];
@@ -751,8 +823,8 @@ export default function OverviewPage() {
       {/* Chart + Payment Accounts Row */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Monthly Collection vs Target Bar Chart */}
-        <div className="lg:col-span-7 bg-card border border-border rounded-md p-5">
-          <div className="flex items-center justify-between mb-4">
+        <div className="lg:col-span-7 bg-card border border-border rounded-md p-5 flex flex-col">
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
             <div>
               <h2 className="text-sm font-semibold text-foreground">
                 Monthly Collection vs Target
@@ -761,12 +833,22 @@ export default function OverviewPage() {
                 Approved group deposits over recent months
               </p>
             </div>
-            <Link
-              href="/dashboard/monthly-sheet"
-              className="text-xs font-medium text-primary hover:text-brand-dark cursor-pointer"
-            >
-              Full Sheet
-            </Link>
+            <div className="flex items-center gap-3 text-xs">
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#d7e5dd] inline-block" />
+                Target
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                <span className="w-2.5 h-2.5 rounded-xs bg-primary inline-block" />
+                Collected
+              </span>
+              <Link
+                href="/dashboard/monthly-sheet"
+                className="font-medium text-primary hover:text-brand-dark cursor-pointer ml-1"
+              >
+                Full Sheet
+              </Link>
+            </div>
           </div>
 
           {chartData.length > 0 ? (
@@ -777,9 +859,163 @@ export default function OverviewPage() {
               icon={<BarChart3 className="w-5 h-5" />}
               title="No monthly collection data yet"
               description="Approved group deposits and targets over recent months will appear here."
-              className="h-64"
+              className="flex-1 min-h-[220px]"
             />
           )}
+
+          {/* Fresh Fund Channel Mix & Member Participation Insights */}
+          <div className="mt-4 pt-3.5 border-t border-border space-y-3">
+            <div className="rounded-md border border-border/80 bg-muted/25 px-3.5 py-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-foreground">
+                  Fund Liquidity by Channel
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {positiveChannels.length}{" "}
+                  {positiveChannels.length === 1
+                    ? "active channel"
+                    : "active channels"}
+                </span>
+              </div>
+
+              {totalChannelCash > 0 ? (
+                <>
+                  <div className="flex w-full h-2 rounded-full overflow-hidden bg-background border border-border/60 gap-0.5">
+                    {positiveChannels.map((ch) => {
+                      const pct = (ch.balance / totalChannelCash) * 100;
+                      const color = getPaymentMethodColor(ch.method);
+                      return (
+                        <div
+                          key={ch.method}
+                          className="h-full first:rounded-l-full last:rounded-r-full transition-all"
+                          style={{ width: `${pct}%`, backgroundColor: color }}
+                          title={`${getPaymentMethodLabel(ch.method)}: ${formatTaka(ch.balance)} (${Math.round(pct)}%)`}
+                        />
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px]">
+                    {positiveChannels.map((ch) => {
+                      const pct = Math.round(
+                        (ch.balance / totalChannelCash) * 100,
+                      );
+                      const color = getPaymentMethodColor(ch.method);
+                      return (
+                        <span
+                          key={ch.method}
+                          className="inline-flex items-center gap-1.5 text-muted-foreground"
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: color }}
+                          />
+                          <span className="font-medium text-foreground">
+                            {getPaymentMethodLabel(ch.method)}
+                          </span>
+                          <span className="font-money">
+                            {formatTaka(ch.balance)} ({pct}%)
+                          </span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">
+                  Channel distribution will appear once funds are held in
+                  accounts.
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="rounded border border-border/80 bg-background px-3 py-2">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground block">
+                  {currentMonthShort} Participation
+                </span>
+                <p className="text-sm font-bold font-money text-foreground mt-0.5">
+                  {paidThisMonthCount} / {totalActiveSavors}{" "}
+                  <span className="text-xs font-medium text-muted-foreground">
+                    Members
+                  </span>
+                </p>
+                <span
+                  className={`text-[11px] font-medium ${
+                    unpaidThisMonthCount === 0
+                      ? "text-success"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {participationPercent}% paid &middot;{" "}
+                  {unpaidThisMonthCount === 0
+                    ? "All settled"
+                    : `${unpaidThisMonthCount} pending`}
+                </span>
+              </div>
+
+              <div className="rounded border border-border/80 bg-background px-3 py-2 min-w-0">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground block">
+                  Member Benchmark
+                </span>
+                <p className="text-sm font-bold font-money text-foreground mt-0.5">
+                  {formatTaka(avgMemberNetBalance)}{" "}
+                  <span className="text-xs font-medium text-muted-foreground">
+                    / member
+                  </span>
+                </p>
+                <span
+                  className="text-[11px] text-muted-foreground block truncate"
+                  title={
+                    topContributor
+                      ? `Top contributor: ${topContributor.name} (${formatTaka(topContributor.netBalance)})`
+                      : undefined
+                  }
+                >
+                  {topContributor && topContributor.netBalance > 0 ? (
+                    <>
+                      Top:{" "}
+                      <strong className="font-medium text-foreground">
+                        {topContributorShortName}
+                      </strong>{" "}
+                      <span className="font-money text-primary">
+                        ({formatTaka(topContributor.netBalance)})
+                      </span>
+                    </>
+                  ) : (
+                    "Avg net savings per member"
+                  )}
+                </span>
+              </div>
+
+              <div className="rounded border border-border/80 bg-background px-3 py-2 min-w-0">
+                <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground block">
+                  Activity &amp; Queue
+                </span>
+                <p
+                  className={`text-sm font-bold font-money mt-0.5 ${
+                    totalPendingRequests > 0 ? "text-gold-dark" : "text-success"
+                  }`}
+                >
+                  {totalPendingRequests > 0
+                    ? `${totalPendingRequests} Pending`
+                    : "All Clear"}
+                </p>
+                <span className="text-[11px] text-muted-foreground block truncate">
+                  {latestDeposit && latestDepositDateLabel ? (
+                    <>
+                      Last:{" "}
+                      <strong className="font-money text-foreground">
+                        {formatTaka(latestDeposit.amount)}
+                      </strong>{" "}
+                      &middot; {latestDepositDateLabel}
+                    </>
+                  ) : (
+                    "No approved deposits yet"
+                  )}
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Account-wise Live Balances (with 1-Click Copy) */}
@@ -811,7 +1047,7 @@ export default function OverviewPage() {
               className="flex-1"
             />
           ) : (
-            <div className="divide-y divide-border flex-1">
+            <div className="divide-y divide-border flex-1 max-h-[420px] overflow-y-auto custom-scrollbar pr-1">
               {accountBalances.map((acc) => (
                 <div
                   key={acc.id}
@@ -825,7 +1061,13 @@ export default function OverviewPage() {
                       >
                         {acc.accountName}
                       </p>
-                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-[3px] bg-muted text-muted-foreground">
+                      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-[3px] bg-muted text-muted-foreground">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: getPaymentMethodColor(acc.method),
+                          }}
+                        />
                         {getPaymentMethodLabel(acc.method)}
                       </span>
                     </div>

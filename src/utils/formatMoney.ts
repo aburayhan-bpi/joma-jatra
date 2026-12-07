@@ -79,6 +79,31 @@ export function getPaymentMethodLabel(method?: string | null): string {
   }
 }
 
+/**
+ * Returns a distinct, brand-aligned hex color for each Bangladeshi payment method
+ * so no two payment channels share the same color in charts or account badges.
+ */
+export function getPaymentMethodColor(method?: string | null): string {
+  switch (method) {
+    case "BKASH":
+      return "#E2136E"; // bKash Magenta Pink
+    case "NAGAD":
+      return "#F26522"; // Nagad Orange
+    case "ROCKET":
+      return "#8C3494"; // DBBL Rocket Purple
+    case "UPAY":
+      return "#CA8A04"; // UCB Upay Gold
+    case "CELLFIN":
+      return "#006837"; // IBBL CellFin Official Forest Green
+    case "BANK_TRANSFER":
+      return "#2563EB"; // Bank Transfer Royal Blue
+    case "CASH":
+      return "#0891B2"; // Cash Cyan Teal
+    default:
+      return "#475569";
+  }
+}
+
 export function getApiErrorMessage(
   err: unknown,
   fallback = "Something went wrong. Please try again.",

@@ -13,8 +13,64 @@ import {
 
 export interface OverviewSavingsChartPoint {
   month: string;
+  fullMonth: string;
   collected: number;
   target: number;
+  depositCount: number;
+  progressPercent: number;
+}
+
+interface CustomTooltipProps {
+  active?: boolean;
+  payload?: Array<{
+    payload?: OverviewSavingsChartPoint;
+  }>;
+}
+
+function ChartTooltipContent({ active, payload }: CustomTooltipProps) {
+  const point = active && payload?.[0]?.payload ? payload[0].payload : null;
+  if (!point) return null;
+
+  return (
+    <div className="rounded-md border border-border bg-card px-3 py-2 shadow-sm text-xs space-y-1 min-w-[165px]">
+      <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-1">
+        <span className="font-semibold text-foreground">{point.fullMonth}</span>
+        <span className="text-[11px] font-medium text-muted-foreground">
+          {point.depositCount} {point.depositCount === 1 ? "deposit" : "deposits"}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+          <span className="w-2 h-2 rounded-xs bg-primary shrink-0" />
+          Collected
+        </span>
+        <span className="font-semibold font-money text-foreground">
+          {formatTaka(point.collected)}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-4">
+        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+          <span className="w-2 h-2 rounded-xs bg-[#d7e5dd] shrink-0" />
+          Target
+        </span>
+        <span className="font-medium font-money text-foreground">
+          {formatTaka(point.target)}
+        </span>
+      </div>
+      {point.target > 0 && (
+        <div className="flex items-center justify-between gap-4 pt-0.5 border-t border-border/60 text-[11px]">
+          <span className="text-muted-foreground">Achievement</span>
+          <span
+            className={`font-semibold font-money ${
+              point.progressPercent >= 100 ? "text-success" : "text-primary"
+            }`}
+          >
+            {point.progressPercent}%
+          </span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /**
@@ -27,8 +83,8 @@ export default function OverviewSavingsChart({
   data: OverviewSavingsChartPoint[];
 }) {
   return (
-    <div className="h-64 w-full">
-      <ResponsiveContainer width="100%" height="100%">
+    <div className="flex-1 min-h-[220px] w-full">
+      <ResponsiveContainer width="100%" height="100%" minHeight={220}>
         <BarChart data={data} barGap={6}>
           <CartesianGrid
             strokeDasharray="3 3"
@@ -45,31 +101,26 @@ export default function OverviewSavingsChart({
             tick={{ fontSize: 11, fill: "#557066" }}
             axisLine={false}
             tickLine={false}
-            width={62}
+            width={58}
             tickFormatter={(v) => `৳${Number(v).toLocaleString()}`}
           />
           <Tooltip
-            formatter={(value) => formatTaka(Number(value))}
-            contentStyle={{
-              backgroundColor: "#ffffff",
-              border: "1px solid #d7e5dd",
-              borderRadius: "6px",
-              fontSize: "12px",
-            }}
+            cursor={{ fill: "rgba(4, 108, 78, 0.05)" }}
+            content={<ChartTooltipContent />}
           />
           <Bar
             dataKey="target"
             name="Target"
             fill="#d7e5dd"
-            radius={[2, 2, 0, 0]}
-            maxBarSize={28}
+            radius={[4, 4, 0, 0]}
+            maxBarSize={30}
           />
           <Bar
             dataKey="collected"
             name="Collected"
             fill="#046c4e"
-            radius={[2, 2, 0, 0]}
-            maxBarSize={28}
+            radius={[4, 4, 0, 0]}
+            maxBarSize={30}
           />
         </BarChart>
       </ResponsiveContainer>

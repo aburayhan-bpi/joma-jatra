@@ -126,8 +126,15 @@ export default function MonthlySheetPage() {
   const grandDeposited = roundCurrency(
     matrix?.rows.reduce((sum, r) => sum + r.totalDeposited, 0) || 0,
   );
-  const grandReturned = roundCurrency(
-    matrix?.rows.reduce((sum, r) => sum + r.totalReturned, 0) || 0,
+  const grandDonated = roundCurrency(
+    matrix?.rows.reduce((sum, r) => sum + (r.totalDonatedWaived || 0), 0) || 0,
+  );
+  const grandCashReturned = roundCurrency(
+    matrix?.rows.reduce(
+      (sum, r) =>
+        sum + Math.max(0, r.totalReturned - (r.totalDonatedWaived || 0)),
+      0,
+    ) || 0,
   );
   const grandCharges = roundCurrency(
     matrix?.rows.reduce((sum, r) => sum + (r.totalCharges || 0), 0) || 0,
@@ -203,14 +210,27 @@ export default function MonthlySheetPage() {
           />
 
           <LedgerStatCard
-            label="Total Returned"
-            value={formatTaka(grandReturned)}
+            label="Cash Returned"
+            value={formatTaka(grandCashReturned)}
             icon={<HandCoins className="w-[18px] h-[18px]" />}
             tone="indigo"
             subtext={
-              grandCharges > 0
-                ? `Charges deducted: ${formatTaka(grandCharges)}`
-                : "Approved payouts & settlements"
+              grandDonated > 0 || grandCharges > 0 ? (
+                <span className="font-money flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  {grandDonated > 0 && (
+                    <span className="text-[#1c6b72]">
+                      Donated: {formatTaka(grandDonated)}
+                    </span>
+                  )}
+                  {grandCharges > 0 && (
+                    <span className="text-gold-dark">
+                      Charges: {formatTaka(grandCharges)}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                "Approved cash payouts & settlements"
+              )
             }
           />
 
@@ -220,7 +240,15 @@ export default function MonthlySheetPage() {
             valueClassName="text-primary"
             icon={<Wallet className="w-[18px] h-[18px]" />}
             tone="emerald"
-            subtext="Active verified group balance"
+            subtext={
+              grandDonated > 0 ? (
+                <span className="font-money">
+                  Member net &middot; +{formatTaka(grandDonated)} donated reserve
+                </span>
+              ) : (
+                "Active verified group balance"
+              )
+            }
           />
 
           <LedgerStatCard
@@ -451,7 +479,10 @@ export default function MonthlySheetPage() {
                     All-Time Saved
                   </th>
                   <th className="px-3.5 py-3 text-right w-[126px] min-w-[116px] border-r border-border/60 whitespace-nowrap">
-                    All-Time Returned
+                    Cash Returned
+                  </th>
+                  <th className="px-3.5 py-3 text-right w-[120px] min-w-[110px] border-r border-border/60 whitespace-nowrap">
+                    All-Time Donated
                   </th>
                   <th className="px-3.5 py-3 text-right w-[120px] min-w-[110px] border-r border-border/60 whitespace-nowrap">
                     All-Time Charges
@@ -582,7 +613,17 @@ export default function MonthlySheetPage() {
                         {formatTaka(row.totalDeposited)}
                       </td>
                       <td className="px-3.5 py-3 text-right font-money text-xs text-muted-foreground border-r border-border/60 whitespace-nowrap">
-                        {formatTaka(row.totalReturned)}
+                        {formatTaka(
+                          Math.max(
+                            0,
+                            row.totalReturned - (row.totalDonatedWaived || 0),
+                          ),
+                        )}
+                      </td>
+                      <td className="px-3.5 py-3 text-right font-money text-xs text-[#1c6b72] font-medium border-r border-border/60 whitespace-nowrap">
+                        {(row.totalDonatedWaived || 0) > 0
+                          ? formatTaka(row.totalDonatedWaived || 0)
+                          : "—"}
                       </td>
                       <td className="px-3.5 py-3 text-right font-money text-xs text-gold-dark border-r border-border/60 whitespace-nowrap">
                         {formatTaka(row.totalCharges || 0)}
@@ -648,7 +689,10 @@ export default function MonthlySheetPage() {
                     {formatTaka(grandDeposited)}
                   </td>
                   <td className="px-3.5 py-3 text-right font-semibold text-muted-foreground border-r border-border/60 whitespace-nowrap">
-                    {formatTaka(grandReturned)}
+                    {formatTaka(grandCashReturned)}
+                  </td>
+                  <td className="px-3.5 py-3 text-right font-semibold text-[#1c6b72] border-r border-border/60 whitespace-nowrap">
+                    {grandDonated > 0 ? formatTaka(grandDonated) : "—"}
                   </td>
                   <td className="px-3.5 py-3 text-right font-semibold text-gold-dark border-r border-border/60 whitespace-nowrap">
                     {formatTaka(grandCharges)}

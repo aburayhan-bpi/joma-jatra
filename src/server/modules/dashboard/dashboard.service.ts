@@ -82,6 +82,7 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
     myPrivateGoalDoc,
     myApprovedMonths,
     myEarliestCurrentDeposit,
+    latestApprovedDeposit,
     settingsDoc,
   ] = await Promise.all([
     getAllAccountBalances(),
@@ -121,6 +122,10 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
     })
       .sort({ depositDate: 1 })
       .select("depositDate")
+      .lean(),
+    DepositModel.findOne({ status: "APPROVED", isDeleted: false })
+      .sort({ depositDate: -1, createdAt: -1 })
+      .select("amount depositDate")
       .lean(),
     SystemSettingsModel.findOne({ key: "backup_policy" })
       .select(
@@ -225,6 +230,12 @@ export async function getDashboardSummary(actor: AuthUser, monthParam?: string) 
       isEarlyBird: habitMetrics.isEarlyBird,
     },
     pendingQueue,
+    latestDeposit: latestApprovedDeposit
+      ? {
+          amount: roundMoney(latestApprovedDeposit.amount),
+          depositDate: latestApprovedDeposit.depositDate.toISOString(),
+        }
+      : null,
   };
 }
 
@@ -409,6 +420,7 @@ export async function getMonthlyMatrix(params?: {
       joinedAt: u.joinedAt,
       totalDeposited: balance.totalDeposited,
       totalReturned: balance.totalReturned,
+      totalDonatedWaived: balance.totalDonatedWaived,
       totalCharges: balance.totalCharges,
       netBalance: balance.netBalance,
       streakMonths: habits.streakMonths,

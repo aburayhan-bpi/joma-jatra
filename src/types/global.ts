@@ -755,6 +755,10 @@ export interface IDashboardSummary {
     deposits: IDeposit[];
     returns: IDepositReturn[];
   } | null;
+  latestDeposit?: {
+    amount: number;
+    depositDate: string;
+  } | null;
 }
 
 export type IDashboardSummaryResponse = IBaseResponse<IDashboardSummary>;
@@ -779,6 +783,7 @@ export interface IMonthlyMatrixRow {
   joinedAt: string;
   totalDeposited: number;
   totalReturned: number;
+  totalDonatedWaived?: number;
   totalCharges?: number;
   netBalance: number;
   streakMonths?: number;

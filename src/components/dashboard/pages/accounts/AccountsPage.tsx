@@ -29,6 +29,7 @@ import { formatDate } from "@/utils/formatDate";
 import {
   formatTaka,
   getApiErrorMessage,
+  getPaymentMethodColor,
   getPaymentMethodLabel,
 } from "@/utils/formatMoney";
 import useSetParamsForPagination from "@/utils/setParamsForPagination";
@@ -401,13 +402,22 @@ export default function AccountsPage() {
                       </td>
 
                       <td className="px-4 py-3 text-xs">
-                        <span className="font-medium text-foreground">
-                          {getPaymentMethodLabel(acc.method)}
-                        </span>
-                        <span className="text-muted-foreground">
-                          {" "}
-                          • {acc.accountType}
-                        </span>
+                        <div className="inline-flex items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-border bg-muted/60 font-medium text-foreground">
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{
+                                backgroundColor: getPaymentMethodColor(
+                                  acc.method,
+                                ),
+                              }}
+                            />
+                            {getPaymentMethodLabel(acc.method)}
+                          </span>
+                          <span className="text-muted-foreground">
+                            &bull; {acc.accountType}
+                          </span>
+                        </div>
                       </td>
 
                       <td className="px-4 py-3">
