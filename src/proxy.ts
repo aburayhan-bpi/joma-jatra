@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
+function noStoreRedirect(target: URL) {
+  const res = NextResponse.redirect(target);
+  res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.headers.set("x-middleware-cache", "no-cache");
+  return res;
+}
+
 /**
  * Next.js 16 Route Guard (proxy.ts)
  * Enforces authentication on /dashboard/* routes and redirects signed-in users
@@ -13,17 +20,17 @@ export function proxy(request: NextRequest) {
 
   if (pathname.startsWith("/dashboard")) {
     if (!token) {
-      return NextResponse.redirect(new URL("/login", request.url));
+      return noStoreRedirect(new URL("/login", request.url));
     }
     return NextResponse.next();
   }
 
   if (pathname === "/" || pathname === "/login") {
     if (token) {
-      return NextResponse.redirect(new URL("/dashboard", request.url));
+      return noStoreRedirect(new URL("/dashboard", request.url));
     }
     if (pathname === "/") {
-      return NextResponse.redirect(new URL("/login", request.url));
+      return noStoreRedirect(new URL("/login", request.url));
     }
   }
 

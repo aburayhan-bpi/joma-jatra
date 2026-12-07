@@ -10,6 +10,7 @@ import {
 import { useLazyGetMeQuery } from "@/redux/api/getMe/getMeApi";
 import { setTokens, setUser } from "@/redux/features/user/authSlice";
 import { useAppDispatch } from "@/redux/hook";
+import { persistor } from "@/redux/store";
 import { motion } from "framer-motion";
 import { useRouter, useSearchParams } from "next/navigation";
 import type React from "react";
@@ -116,7 +117,8 @@ export default function VerifySignupPage() {
         }
 
         toast.success(result.message || "Account verified successfully");
-        router.replace("/dashboard");
+        await persistor.flush();
+        window.location.replace("/dashboard");
       }
     } catch (err) {
       setError("Invalid verification code. Please try again.");

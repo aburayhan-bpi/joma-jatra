@@ -57,7 +57,7 @@ export default function GlobalError({
             size="lg"
             className="rounded-lg border-border bg-card text-title hover:bg-muted cursor-pointer"
           >
-            <Link href="/dashboard">
+            <Link href="/dashboard" prefetch={false}>
               <Home className="mr-2 h-5 w-5" />
               Dashboard
             </Link>

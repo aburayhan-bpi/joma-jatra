@@ -1,6 +1,7 @@
 "use client";
 
 import InlineLoader from "@/components/shared/InlineLoader";
+import useAuth from "@/hooks/useAuth";
 import { useSiteConfig } from "@/hooks/useSiteConfig";
 import { isValidCanonicalReceiptRef } from "@/lib/receipt";
 import { useLazyVerifyProofQuery } from "@/redux/api/verify/verifyApi";
@@ -376,6 +377,7 @@ function StatementVerificationCard({
 }
 
 export default function VerifyProofClient() {
+  const isAuthenticated = useAuth();
   const { siteConfig } = useSiteConfig();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -584,6 +586,7 @@ export default function VerifyProofClient() {
         <div className="max-w-2xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
           <Link
             href="/"
+            prefetch={false}
             className="inline-flex items-center gap-2 min-w-0 cursor-pointer"
           >
             <div className="relative h-7 w-24 shrink-0">
@@ -604,7 +607,8 @@ export default function VerifyProofClient() {
           </Link>
 
           <Link
-            href="/dashboard"
+            href={isAuthenticated ? "/dashboard" : "/login"}
+            prefetch={false}
             className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer shrink-0"
           >
             <span>Open App</span>

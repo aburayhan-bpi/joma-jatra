@@ -2,7 +2,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Lock, Mail, ShieldCheck } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -14,6 +13,7 @@ import { useLoginMutation } from "@/redux/api/auth/authApi";
 import { useLazyGetMeQuery } from "@/redux/api/getMe/getMeApi";
 import { setTokens, setUser } from "@/redux/features/user/authSlice";
 import { useAppDispatch } from "@/redux/hook";
+import { persistor } from "@/redux/store";
 import { ILoginPayload } from "@/types/global";
 
 const loginSchema = z.object({
@@ -25,7 +25,6 @@ type LoginFormData = z.infer<typeof loginSchema>;
 
 export default function LoginForm() {
   const dispatch = useAppDispatch();
-  const router = useRouter();
   const { siteConfig } = useSiteConfig();
 
   const [login, { isLoading: isLoginLoading }] = useLoginMutation();
@@ -62,7 +61,9 @@ export default function LoginForm() {
       }
 
       dispatch(setUser(profile.data));
-      router.push("/dashboard");
+      // Flush persisted auth state before hard navigation to bypass stale Next.js router cache
+      await persistor.flush();
+      window.location.replace("/dashboard");
     } catch (err: unknown) {
       const error = err as { data?: { message?: string } };
       const errorMessage =
