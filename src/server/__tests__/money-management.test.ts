@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "../core/app-error";
 import { updateSelfProfileSchema } from "../modules/auth/auth.validation";
-import { createDepositSchema, reviewDepositSchema } from "../modules/deposits/deposit.validation";
+import {
+  batchReviewDepositsSchema,
+  createDepositSchema,
+  reviewDepositSchema,
+} from "../modules/deposits/deposit.validation";
+import { buildDhakaDateRangeFilter } from "../shared/normalize";
+import { computeLedgerPdfColumns } from "../../utils/exportStatements";
 import {
   changeMemberRoleSchema,
   createMemberSchema,
@@ -1726,5 +1732,52 @@ describe("Domain Zod Validations", () => {
     expect(mailWithSeal.html).toContain(sig);
     expect(mailWithSeal.html).toContain(`/verify?ref=${depInput.receiptNo}`);
     expect(mailWithSeal.text).toContain(`Security Seal: ${sig}`);
+  });
+
+  it("validates batchReviewDepositsSchema and Asia/Dhaka date-range filter boundaries", () => {
+    expect(
+      batchReviewDepositsSchema.safeParse({
+        ids: [],
+        status: "APPROVED",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      batchReviewDepositsSchema.safeParse({
+        ids: ["dep1", "dep2"],
+        status: "APPROVED",
+      }).success,
+    ).toBe(true);
+
+    const range = buildDhakaDateRangeFilter("2026-12-01", "2026-12-07");
+    expect(range?.$gte?.toISOString()).toBe("2026-11-30T18:00:00.000Z");
+    expect(range?.$lte?.toISOString()).toBe("2026-12-07T17:59:59.999Z");
+
+    expect(() =>
+      buildDhakaDateRangeFilter("2026-12-10", "2026-12-05"),
+    ).toThrow(/Start date/);
+
+    // Portrait & Landscape PDF columns keep strict separation left of right-aligned amount
+    const portraitCols = computeLedgerPdfColumns({
+      marginX: 36,
+      rightEdge: 559.28,
+      isLandscape: false,
+      includeRef: true,
+      includeReview: true,
+    });
+    expect(
+      portraitCols.colReviewerX + portraitCols.reviewerWidth,
+    ).toBeLessThan(portraitCols.colAmountRightX - 75);
+
+    const landscapeCols = computeLedgerPdfColumns({
+      marginX: 36,
+      rightEdge: 805.89,
+      isLandscape: true,
+      includeRef: true,
+      includeReview: true,
+    });
+    expect(
+      landscapeCols.colReviewerX + landscapeCols.reviewerWidth,
+    ).toBeLessThan(landscapeCols.colAmountRightX - 75);
   });
 });

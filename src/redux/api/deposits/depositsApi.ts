@@ -1,4 +1,6 @@
 import {
+  IBatchApproveDepositsPayload,
+  IBatchApproveDepositsResponse,
   ICreateDepositPayload,
   IDepositResponse,
   IDepositsQuery,
@@ -67,6 +69,25 @@ const depositsApi = baseApi.injectEndpoints({
         "User",
       ],
     }),
+    batchApproveDeposits: builder.mutation<
+      IBatchApproveDepositsResponse,
+      IBatchApproveDepositsPayload
+    >({
+      query: (body) => ({
+        url: "/deposits/batch-review",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: [
+        "Deposits",
+        "Dashboard",
+        "Members",
+        "PaymentAccounts",
+        "MonthlyTargets",
+        "ActivityLogs",
+        "User",
+      ],
+    }),
     deleteDeposit: builder.mutation<ISoftDeleteResponse, string>({
       query: (id) => ({
         url: `/deposits/${id}`,
@@ -109,9 +130,11 @@ const depositsApi = baseApi.injectEndpoints({
 
 export const {
   useGetDepositsQuery,
+  useLazyGetDepositsQuery,
   useCreateDepositMutation,
   useUpdateDepositMutation,
   useReviewDepositMutation,
+  useBatchApproveDepositsMutation,
   useDeleteDepositMutation,
   useRestoreDepositMutation,
   useUploadProofMutation,

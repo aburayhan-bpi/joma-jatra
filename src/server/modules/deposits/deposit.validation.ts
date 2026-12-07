@@ -44,3 +44,11 @@ export const reviewDepositSchema = z
       });
     }
   });
+
+export const batchReviewDepositsSchema = z.object({
+  ids: z
+    .array(z.string().trim().min(1))
+    .min(1, "Select at least one pending deposit")
+    .max(50, "You can batch approve up to 50 deposits at once"),
+  status: z.enum(["APPROVED"]),
+});

@@ -1604,7 +1604,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/deposits?page=1&limit=25&search=&month=2026-11&status=&paymentMethod=&memberId=&onlyDeleted=false"
+            "url": "{{baseUrl}}/deposits?page=1&limit=25&search=&month=2026-11&fromDate=&toDate=&status=&paymentMethod=&memberId=&onlyDeleted=false"
           },
           "response": [
             {
@@ -1887,6 +1887,52 @@
           ]
         },
         {
+          "name": "Batch Approve Pending Deposits",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/deposits/batch-review",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\"6b04190166c353cb8a822ff1\", \"6b04190166c353cb8a822ff2\"],\n  \"status\": \"APPROVED\"\n}"
+            }
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": "{{baseUrl}}/deposits/batch-review",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"ids\": [\"6b04190166c353cb8a822ff1\", \"6b04190166c353cb8a822ff2\"],\n  \"status\": \"APPROVED\"\n}"
+                }
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json"
+                }
+              ],
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Approved 2 deposit(s) successfully\",\n  \"data\": {\n    \"approvedCount\": 2,\n    \"skippedCount\": 0,\n    \"totalApprovedAmount\": 3000,\n    \"approvedIds\": [\n      \"6b04190166c353cb8a822ff1\",\n      \"6b04190166c353cb8a822ff2\"\n    ],\n    \"skipped\": []\n  }\n}"
+            }
+          ]
+        },
+        {
           "name": "Soft Delete / Cancel Deposit",
           "request": {
             "method": "DELETE",
@@ -1952,7 +1998,7 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/returns?page=1&limit=25&search=&status=&returnType=&memberId=&onlyDeleted=false"
+            "url": "{{baseUrl}}/returns?page=1&limit=25&search=&fromDate=&toDate=&status=&returnType=&memberId=&onlyDeleted=false"
           },
           "response": [
             {

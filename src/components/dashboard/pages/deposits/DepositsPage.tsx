@@ -12,10 +12,12 @@ import ProofPreviewModal, {
 } from "@/components/shared/ProofPreviewModal";
 import type { ReceiptModalData } from "@/components/shared/ReceiptModal";
 import StatusPill from "@/components/shared/StatusPill";
+import { Checkbox } from "@/components/ui/checkbox";
 import dynamic from "next/dynamic";
 import { resolveDepositReceiptNo } from "@/lib/receipt";
 import { useGetPaymentAccountsQuery } from "@/redux/api/accounts/accountsApi";
 import {
+  useBatchApproveDepositsMutation,
   useDeleteDepositMutation,
   useGetDepositsQuery,
   useRestoreDepositMutation,
@@ -39,8 +41,10 @@ import {
 } from "@/utils/formatMoney";
 import useSetParamsForPagination from "@/utils/setParamsForPagination";
 import {
+  CheckCircle2,
   CheckSquare,
   Eye,
+  FileOutput,
   Pencil,
   PiggyBank,
   Plus,
@@ -59,15 +63,20 @@ import ReviewDepositModal from "./ReviewDepositModal";
 const ReceiptModal = dynamic(() => import("@/components/shared/ReceiptModal"), {
   ssr: false,
 });
+const ExportStatementModal = dynamic(
+  () => import("@/components/shared/ExportStatementModal"),
+  { ssr: false },
+);
 
 /**
  * Deposits Ledger Page (/dashboard/deposits)
- * Supports flexible deposits, proof preview modal, search, URL pagination,
- * Admin/Cashier review (with Cashier anti-self-approval), and Admin Trash/Restore.
+ * Supports flexible deposits, proof preview modal, search, URL pagination, date range,
+ * batch deposit approvals, Admin/Cashier review, and Admin Trash/Restore.
  */
 export default function DepositsPage() {
   const user = useAppSelector(selectCurrentUser);
   const isAdmin = user?.role === "ADMIN";
+  const isManager = isAdmin || user?.role === "CASHIER";
   const hasActiveCashier = Boolean(user?.hasActiveCashier);
 
   const searchParams = useSearchParams();
@@ -76,6 +85,8 @@ export default function DepositsPage() {
   const page = Number(searchParams.get("page") || "1");
   const search = searchParams.get("search") || "";
   const month = searchParams.get("month") || "";
+  const fromDate = searchParams.get("fromDate") || "";
+  const toDate = searchParams.get("toDate") || "";
   const status = (searchParams.get("status") || "") as TransactionStatus | "";
   const paymentMethod = (searchParams.get("paymentMethod") || "") as
     | PaymentMethodType
@@ -84,17 +95,21 @@ export default function DepositsPage() {
   const onlyDeleted = isAdmin && searchParams.get("trash") === "1";
 
   const { data: accountsRes } = useGetPaymentAccountsQuery({ limit: 100 });
-  const { data: depositsRes, isLoading } = useGetDepositsQuery({
+  const { data: depositsRes, isLoading, isError, refetch } = useGetDepositsQuery({
     page,
     limit: 12,
     search: search || undefined,
     month: month || undefined,
+    fromDate: fromDate || undefined,
+    toDate: toDate || undefined,
     status: status || undefined,
     paymentMethod: paymentMethod || undefined,
     paymentAccountId: paymentAccountId || undefined,
     onlyDeleted: onlyDeleted || undefined,
   });
 
+  const [batchApproveDeposits, { isLoading: isBatchApproving }] =
+    useBatchApproveDepositsMutation();
   const [deleteDeposit, { isLoading: isDeleting }] = useDeleteDepositMutation();
   const [restoreDeposit, { isLoading: isRestoring }] =
     useRestoreDepositMutation();
@@ -111,6 +126,9 @@ export default function DepositsPage() {
   const [activeReceipt, setActiveReceipt] = useState<ReceiptModalData | null>(
     null,
   );
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [batchConfirmOpen, setBatchConfirmOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
 
   // Derive modal visibility directly from URL "?action=new" or local toggle
   const isActionNew = searchParams.get("action") === "new";
@@ -126,6 +144,61 @@ export default function DepositsPage() {
 
   const deposits = depositsRes?.data || [];
   const meta = depositsRes?.meta;
+
+  const reviewableDeposits = deposits.filter((dep) => {
+    if (onlyDeleted || dep.status !== "PENDING" || !user) return false;
+    const depMemberId = dep.memberId?._id || dep.memberId?.id || "";
+    return evaluateDepositReviewPermission({
+      actorRole: user.role,
+      actorId: user.id,
+      targetMemberId: depMemberId,
+      hasActiveCashier,
+    }).allowed;
+  });
+  const reviewableIdSet = new Set(reviewableDeposits.map((d) => d.id));
+  const showBatchSelectionColumn = isManager && reviewableDeposits.length > 0;
+  const activeSelectedIds = selectedIds.filter((id) => reviewableIdSet.has(id));
+  const selectedTotalAmount = deposits
+    .filter((d) => activeSelectedIds.includes(d.id))
+    .reduce((sum, d) => sum + d.amount, 0);
+  const allReviewableSelected =
+    reviewableDeposits.length > 0 &&
+    activeSelectedIds.length === reviewableDeposits.length;
+
+  const toggleSelectAll = (checked: boolean) => {
+    setSelectedIds(checked ? reviewableDeposits.map((d) => d.id) : []);
+  };
+
+  const toggleRowSelection = (id: string, checked: boolean) => {
+    setSelectedIds((prev) =>
+      checked
+        ? Array.from(new Set([...prev, id]))
+        : prev.filter((item) => item !== id),
+    );
+  };
+
+  const handleBatchApprove = async () => {
+    if (activeSelectedIds.length === 0) return;
+    try {
+      const res = await batchApproveDeposits({
+        ids: activeSelectedIds,
+        status: "APPROVED",
+      }).unwrap();
+      const approvedCount = res.data?.approvedCount ?? activeSelectedIds.length;
+      const skippedCount = res.data?.skippedCount ?? 0;
+      toast.success(
+        res.message ||
+          `Approved ${approvedCount} deposit${approvedCount === 1 ? "" : "s"}`,
+      );
+      if (skippedCount > 0 && res.data?.skipped?.[0]?.reason) {
+        toast.warning(res.data.skipped[0].reason);
+      }
+      setSelectedIds([]);
+      setBatchConfirmOpen(false);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Batch approval failed"));
+    }
+  };
 
   const handleConfirmDelete = async () => {
     if (!deletingDeposit) return;
@@ -154,6 +227,14 @@ export default function DepositsPage() {
         subtitle="Record and verify flexible group savings deposits with proof screenshots"
         actions={
           <>
+            <button
+              type="button"
+              onClick={() => setExportModalOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
+            >
+              <FileOutput className="w-3.5 h-3.5 text-primary" />
+              Export
+            </button>
             {isAdmin && (
               <button
                 type="button"
@@ -196,11 +277,61 @@ export default function DepositsPage() {
           type="month"
           value={month}
           onChange={(e) =>
-            setParams({ month: e.target.value || null, page: 1 })
+            setParams({
+              month: e.target.value || null,
+              fromDate: e.target.value ? null : fromDate || null,
+              toDate: e.target.value ? null : toDate || null,
+              page: 1,
+            })
           }
           aria-label="Filter by month"
           className="h-9 px-2.5 rounded border border-input bg-card text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/15"
         />
+
+        <div className="flex items-center gap-1.5 h-9 px-2 rounded border border-input bg-card">
+          <span className="text-[11px] font-medium text-muted-foreground">
+            From
+          </span>
+          <input
+            type="date"
+            value={fromDate}
+            max={toDate || undefined}
+            onChange={(e) => {
+              const nextFrom = e.target.value;
+              setParams({
+                fromDate: nextFrom || null,
+                toDate: nextFrom && toDate && nextFrom > toDate ? nextFrom : toDate || null,
+                month: nextFrom ? null : month || null,
+                page: 1,
+              });
+            }}
+            aria-label="Filter from date"
+            className="bg-transparent text-xs text-foreground focus:outline-none"
+          />
+          <span className="text-xs text-muted-foreground">–</span>
+          <span className="text-[11px] font-medium text-muted-foreground">
+            To
+          </span>
+          <input
+            type="date"
+            value={toDate}
+            min={fromDate || undefined}
+            onChange={(e) => {
+              const nextTo = e.target.value;
+              setParams({
+                toDate: nextTo || null,
+                fromDate:
+                  fromDate && nextTo && nextTo < fromDate
+                    ? nextTo
+                    : fromDate || null,
+                month: nextTo ? null : month || null,
+                page: 1,
+              });
+            }}
+            aria-label="Filter to date"
+            className="bg-transparent text-xs text-foreground focus:outline-none"
+          />
+        </div>
 
         <AppSelect
           value={status}
@@ -242,12 +373,20 @@ export default function DepositsPage() {
           className="w-42 text-xs"
         />
 
-        {(month || status || paymentMethod || paymentAccountId || search) && (
+        {(month ||
+          fromDate ||
+          toDate ||
+          status ||
+          paymentMethod ||
+          paymentAccountId ||
+          search) && (
           <button
             type="button"
             onClick={() =>
               setParams({
                 month: null,
+                fromDate: null,
+                toDate: null,
                 status: null,
                 paymentMethod: null,
                 paymentAccountId: null,
@@ -262,9 +401,57 @@ export default function DepositsPage() {
         )}
       </div>
 
+      {/* Batch Approval Toolbar (Managers with selected pending deposits) */}
+      {activeSelectedIds.length > 0 && (
+        <div className="bg-[#eef7f2] border border-[#b9dacb] rounded-md px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-[#072a1f]">
+            <CheckCircle2 className="w-4 h-4 text-primary shrink-0" />
+            <span>
+              <strong className="font-semibold">
+                {activeSelectedIds.length}
+              </strong>{" "}
+              pending deposit{activeSelectedIds.length === 1 ? "" : "s"} selected
+              &middot; Total{" "}
+              <strong className="font-money text-primary">
+                {formatTaka(selectedTotalAmount)}
+              </strong>
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedIds([])}
+              className="h-8 px-2.5 rounded border border-border bg-card text-xs font-medium text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => setBatchConfirmOpen(true)}
+              disabled={isBatchApproving}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded bg-primary text-primary-foreground text-xs font-semibold hover:bg-brand-dark transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <CheckSquare className="w-3.5 h-3.5" />
+              Approve Selected ({activeSelectedIds.length})
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Deposits Table */}
       {isLoading ? (
         <InlineLoader text="Loading deposits..." />
+      ) : isError ? (
+        <EmptyState
+          tone="search"
+          icon={<SearchX className="w-5 h-5" />}
+          title="Could not load deposits"
+          description="There was a problem loading the deposits list. Please check your filters and retry."
+          action={{
+            label: "Retry",
+            onClick: () => void refetch(),
+          }}
+        />
       ) : deposits.length === 0 ? (
         onlyDeleted ? (
           <EmptyState
@@ -273,7 +460,24 @@ export default function DepositsPage() {
             title="Trash is empty"
             description="No deleted deposit records found. Any soft-deleted deposit will appear here for Admin recovery."
           />
-        ) : search || month || status || paymentMethod || paymentAccountId ? (
+        ) : page > 1 && (meta?.total ?? 0) > 0 ? (
+          <EmptyState
+            tone="search"
+            icon={<SearchX className="w-5 h-5" />}
+            title="No deposits on this page"
+            description="Records have shifted after recent approvals or updates. Return to page 1 to view matching deposits."
+            action={{
+              label: "Back to Page 1",
+              onClick: () => setParams({ page: 1 }),
+            }}
+          />
+        ) : search ||
+          month ||
+          fromDate ||
+          toDate ||
+          status ||
+          paymentMethod ||
+          paymentAccountId ? (
           <EmptyState
             tone="search"
             icon={<SearchX className="w-5 h-5" />}
@@ -285,6 +489,8 @@ export default function DepositsPage() {
                 setParams({
                   status: null,
                   month: null,
+                  fromDate: null,
+                  toDate: null,
                   paymentMethod: null,
                   paymentAccountId: null,
                   search: null,
@@ -314,6 +520,15 @@ export default function DepositsPage() {
             <table className="w-full text-sm">
               <thead className="bg-muted/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground border-b border-border">
                 <tr>
+                  {showBatchSelectionColumn && (
+                    <th className="pl-4 pr-1 py-3 w-9">
+                      <Checkbox
+                        checked={allReviewableSelected}
+                        onCheckedChange={(v) => toggleSelectAll(Boolean(v))}
+                        aria-label="Select all reviewable pending deposits"
+                      />
+                    </th>
+                  )}
                   <th className="px-4 py-3">Date & Month</th>
                   <th className="px-4 py-3">Member</th>
                   <th className="px-4 py-3">Account & TrxID</th>
@@ -351,6 +566,26 @@ export default function DepositsPage() {
 
                   return (
                     <tr key={dep.id} className="hover:bg-muted/30">
+                      {showBatchSelectionColumn && (
+                        <td className="pl-4 pr-1 py-3">
+                          {canReview ? (
+                            <Checkbox
+                              checked={activeSelectedIds.includes(dep.id)}
+                              onCheckedChange={(v) =>
+                                toggleRowSelection(dep.id, Boolean(v))
+                              }
+                              aria-label={`Select deposit from ${dep.memberId?.name || "Member"}`}
+                            />
+                          ) : (
+                            <span
+                              className="text-xs text-muted-foreground/40 select-none pl-0.5"
+                              title={reviewPermission.reason || undefined}
+                            >
+                              —
+                            </span>
+                          )}
+                        </td>
+                      )}
                       <td className="px-4 py-3 whitespace-nowrap">
                         <p className="text-xs font-medium text-foreground">
                           {formatDate(dep.depositDate)}
@@ -600,6 +835,33 @@ export default function DepositsPage() {
         loading={isDeleting}
         onConfirm={handleConfirmDelete}
         onClose={() => setDeletingDeposit(null)}
+      />
+
+      <ConfirmModal
+        open={batchConfirmOpen}
+        title={`Approve ${activeSelectedIds.length} Selected Deposit${activeSelectedIds.length === 1 ? "" : "s"}?`}
+        description={`This will approve ${activeSelectedIds.length} pending deposit(s) totaling ${formatTaka(selectedTotalAmount)}, assign official receipts, update member balances, and notify members.`}
+        confirmText={`Approve ${activeSelectedIds.length} Deposit${activeSelectedIds.length === 1 ? "" : "s"}`}
+        tone="default"
+        loading={isBatchApproving}
+        onConfirm={handleBatchApprove}
+        onClose={() => setBatchConfirmOpen(false)}
+      />
+
+      <ExportStatementModal
+        isOpen={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        mode="deposits"
+        initialFilters={{
+          search,
+          month,
+          fromDate,
+          toDate,
+          status,
+          paymentMethod,
+          paymentAccountId,
+          onlyDeleted,
+        }}
       />
     </div>
   );

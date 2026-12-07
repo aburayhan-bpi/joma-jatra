@@ -29,6 +29,7 @@ import { safeSendEmail } from "../../shared/email";
 import { buildReturnReceiptEmail } from "../../shared/email-templates";
 import { signReceiptVerification } from "../../shared/verification-seal";
 import {
+  buildDhakaDateRangeFilter,
   normalizeTrxId,
   resolveTransactionDate,
   roundMoney,
@@ -52,6 +53,8 @@ export interface ListReturnsParams {
   status?: string;
   returnType?: string;
   paymentMethod?: string;
+  fromDate?: string;
+  toDate?: string;
   onlyDeleted?: boolean;
 }
 
@@ -103,6 +106,8 @@ export async function listReturns({
   status,
   returnType,
   paymentMethod,
+  fromDate,
+  toDate,
   onlyDeleted = false,
 }: ListReturnsParams) {
   await connectDB();
@@ -121,6 +126,10 @@ export async function listReturns({
   if (status) filter.status = status;
   if (returnType) filter.returnType = returnType;
   if (paymentMethod) filter.paymentMethod = paymentMethod;
+  const dateRange = buildDhakaDateRangeFilter(fromDate, toDate);
+  if (dateRange) {
+    filter.returnDate = dateRange;
+  }
 
   if (pagination.search) {
     const legacyConditions = buildLegacyReceiptSearchConditions(

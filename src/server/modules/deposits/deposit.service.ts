@@ -27,6 +27,7 @@ import { safeSendEmail } from "../../shared/email";
 import { buildDepositReceiptEmail } from "../../shared/email-templates";
 import { signReceiptVerification } from "../../shared/verification-seal";
 import {
+  buildDhakaDateRangeFilter,
   formatYearMonth,
   normalizeTrxId,
   resolveTransactionDate,
@@ -53,6 +54,8 @@ export interface ListDepositsParams {
   status?: string;
   paymentMethod?: string;
   paymentAccountId?: string;
+  fromDate?: string;
+  toDate?: string;
   onlyDeleted?: boolean;
 }
 
@@ -124,6 +127,8 @@ export async function listDeposits({
   status,
   paymentMethod,
   paymentAccountId,
+  fromDate,
+  toDate,
   onlyDeleted = false,
 }: ListDepositsParams) {
   await connectDB();
@@ -144,6 +149,10 @@ export async function listDeposits({
   if (paymentMethod) filter.paymentMethod = paymentMethod;
   if (paymentAccountId) {
     filter.paymentAccountId = toObjectId(paymentAccountId, "paymentAccountId");
+  }
+  const dateRange = buildDhakaDateRangeFilter(fromDate, toDate);
+  if (dateRange) {
+    filter.depositDate = dateRange;
   }
 
   if (pagination.search) {
@@ -723,6 +732,52 @@ export async function reviewDeposit(
   });
 
   return getDepositById(updatedDeposit._id.toString());
+}
+
+/**
+ * Batch-approves selected PENDING deposit requests while preserving every
+ * single per-item custody check, atomic status lock, receipt number, audit log, and notification.
+ */
+export async function batchApproveDeposits(actor: AuthUser, ids: string[]) {
+  if (actor.role !== "ADMIN" && actor.role !== "CASHIER") {
+    throw forbidden("Only Admins or Cashiers can batch approve deposits");
+  }
+
+  await connectDB();
+  const uniqueIds = Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) {
+    throw badRequest("Select at least one pending deposit");
+  }
+
+  const approvedIds: string[] = [];
+  let totalApprovedAmount = 0;
+  const skipped: { id: string; reason: string }[] = [];
+
+  for (const id of uniqueIds) {
+    try {
+      const approved = await reviewDeposit(actor, id, { status: "APPROVED" });
+      approvedIds.push(approved.id);
+      totalApprovedAmount = roundMoney(totalApprovedAmount + approved.amount);
+    } catch (err) {
+      const reason =
+        err instanceof Error ? err.message : "Could not approve deposit";
+      skipped.push({ id, reason });
+    }
+  }
+
+  if (approvedIds.length === 0) {
+    throw badRequest(
+      skipped[0]?.reason || "No selected deposits could be approved",
+    );
+  }
+
+  return {
+    approvedCount: approvedIds.length,
+    skippedCount: skipped.length,
+    totalApprovedAmount,
+    approvedIds,
+    skipped,
+  };
 }
 
 /**

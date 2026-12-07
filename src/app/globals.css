@@ -430,6 +430,22 @@ input[type="text"] {
   }
 }
 
+/* Remove browser focus outline rectangle on Recharts wrappers, SVG surfaces, and zIndex <g> layers */
+.recharts-wrapper,
+.recharts-wrapper:focus,
+.recharts-wrapper:focus-visible,
+.recharts-wrapper *,
+.recharts-wrapper *:focus,
+.recharts-wrapper *:focus-visible,
+.recharts-surface,
+.recharts-surface:focus,
+.recharts-surface:focus-visible,
+.recharts-surface *,
+.recharts-surface *:focus,
+.recharts-surface *:focus-visible {
+  outline: none !important;
+}
+
 /* Smooth momentum touch scrolling inside modal bodies across iOS Safari & Android WebViews */
 .modal-scroll-body {
   -webkit-overflow-scrolling: touch;

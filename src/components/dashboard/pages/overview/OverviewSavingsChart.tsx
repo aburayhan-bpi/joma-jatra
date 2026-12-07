@@ -83,9 +83,9 @@ export default function OverviewSavingsChart({
   data: OverviewSavingsChartPoint[];
 }) {
   return (
-    <div className="flex-1 min-h-[220px] w-full">
+    <div className="flex-1 min-h-[220px] w-full select-none [&_.recharts-wrapper]:outline-none [&_.recharts-wrapper_*]:outline-none [&_.recharts-surface]:outline-none [&_.recharts-surface_*]:outline-none">
       <ResponsiveContainer width="100%" height="100%" minHeight={220}>
-        <BarChart data={data} barGap={6}>
+        <BarChart data={data} barGap={6} accessibilityLayer={false}>
           <CartesianGrid
             strokeDasharray="3 3"
             vertical={false}

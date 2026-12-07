@@ -13,7 +13,7 @@ import { parsePaginationQuery } from "@/server/shared/pagination";
 
 export const GET = withErrorHandler(async (req) => {
   const actor = await requireAuth(req, ["ADMIN", "CASHIER", "MEMBER"]);
-  const pagination = parsePaginationQuery(req);
+  const pagination = parsePaginationQuery(req, 25, 500);
   const { searchParams } = new URL(req.url);
 
   const onlyDeleted =
@@ -25,6 +25,8 @@ export const GET = withErrorHandler(async (req) => {
     status: searchParams.get("status") || undefined,
     returnType: searchParams.get("returnType") || undefined,
     paymentMethod: searchParams.get("paymentMethod") || undefined,
+    fromDate: searchParams.get("fromDate") || undefined,
+    toDate: searchParams.get("toDate") || undefined,
     onlyDeleted,
   });
 

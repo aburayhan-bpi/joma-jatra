@@ -91,3 +91,46 @@ export function toObjectId(id: string, label = "ID"): mongoose.Types.ObjectId {
   }
   return new mongoose.Types.ObjectId(id);
 }
+
+/**
+ * Parses YYYY-MM-DD (or ISO string) into an inclusive Asia/Dhaka day-boundary Date
+ * for reliable date-range filtering across deposits and returns.
+ */
+export function parseDhakaDateBoundary(
+  value: string,
+  boundary: "start" | "end",
+): Date {
+  const trimmed = value.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const suffix =
+      boundary === "start" ? "T00:00:00.000+06:00" : "T23:59:59.999+06:00";
+    const parsed = new Date(`${trimmed}${suffix}`);
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  const fallback = new Date(trimmed);
+  if (Number.isNaN(fallback.getTime())) {
+    throw badRequest(`Invalid ${boundary === "start" ? "fromDate" : "toDate"} value`);
+  }
+  return fallback;
+}
+
+/**
+ * Builds a MongoDB date-range condition ($gte / $lte) from optional fromDate/toDate strings.
+ */
+export function buildDhakaDateRangeFilter(
+  fromDate?: string,
+  toDate?: string,
+): Record<string, Date> | undefined {
+  if (!fromDate && !toDate) return undefined;
+  const range: Record<string, Date> = {};
+  if (fromDate?.trim()) {
+    range.$gte = parseDhakaDateBoundary(fromDate, "start");
+  }
+  if (toDate?.trim()) {
+    range.$lte = parseDhakaDateBoundary(toDate, "end");
+  }
+  if (range.$gte && range.$lte && range.$gte.getTime() > range.$lte.getTime()) {
+    throw badRequest("Start date cannot be later than end date");
+  }
+  return Object.keys(range).length > 0 ? range : undefined;
+}

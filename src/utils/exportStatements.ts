@@ -1,16 +1,25 @@
 import {
+  IDeposit,
+  IDepositReturn,
   IMember,
   IMemberAuditTrailEntry,
   IMonthlyMatrixData,
 } from "@/types/global";
 import {
+  buildReceiptVerifyPath,
   buildStatementVerifyPath,
   extractStatementSealShort,
+  resolveDepositReceiptNo,
+  resolveReturnReceiptNo,
 } from "@/lib/receipt";
 import type jsPDF from "jspdf";
 import type * as XLSX from "xlsx";
 import { formatDate } from "./formatDate";
-import { formatMonthLabel, roundCurrency } from "./formatMoney";
+import {
+  formatMonthLabel,
+  getPaymentMethodLabel,
+  roundCurrency,
+} from "./formatMoney";
 
 const INK_DARK: [number, number, number] = [17, 24, 39];
 const INK_BODY: [number, number, number] = [51, 65, 85];
@@ -1413,4 +1422,827 @@ export async function exportMemberAuditPdf(
   );
   const safeName = member.name.replace(/\s+/g, "_");
   doc.save(`${filePrefix}_${safeName}_Statement_${meta.fileDate}.pdf`);
+}
+
+export interface LedgerExportOptions {
+  brand?: ExportBrandConfig;
+  periodLabel: string;
+  filterSummary?: string;
+  includeSummaryStrip?: boolean;
+  includeReferenceDetails?: boolean;
+  includeReviewMeta?: boolean;
+  landscape?: boolean;
+}
+
+function resolveStatusPdfColor(status: string): [number, number, number] {
+  if (status === "APPROVED") return INK_EMERALD;
+  if (status === "REJECTED") return INK_REJECTED;
+  if (status === "PENDING") return INK_DEBIT;
+  return INK_MUTED;
+}
+
+function summarizeLedgerStatuses<T extends { status: string; amount: number }>(
+  items: T[],
+) {
+  let approvedAmount = 0;
+  let pendingAmount = 0;
+  let rejectedAmount = 0;
+  for (const item of items) {
+    if (item.status === "APPROVED") {
+      approvedAmount = roundCurrency(approvedAmount + item.amount);
+    } else if (item.status === "PENDING") {
+      pendingAmount = roundCurrency(pendingAmount + item.amount);
+    } else if (item.status === "REJECTED") {
+      rejectedAmount = roundCurrency(rejectedAmount + item.amount);
+    }
+  }
+  return { approvedAmount, pendingAmount, rejectedAmount };
+}
+
+/**
+ * Exports filtered Deposits (with optional date range & metadata columns) to Excel (.xlsx).
+ */
+export async function exportDepositsExcel(
+  deposits: IDeposit[],
+  opts: LedgerExportOptions,
+) {
+  const xlsx = await import("xlsx");
+  const resolvedBrand = resolveExportBrand(opts.brand);
+  const filePrefix = makeFilePrefix(resolvedBrand.siteName);
+  const meta = getExportTimeMeta();
+  const includeRef = opts.includeReferenceDetails !== false;
+  const includeReview = opts.includeReviewMeta !== false;
+
+  const headers = [
+    "SL.",
+    "Deposit Date",
+    "Month",
+    "Member",
+    "Method",
+    "Account",
+    ...(includeRef ? ["Receipt #", "TrxID", "Note"] : []),
+    "Amount (BDT)",
+    "Status",
+    ...(includeReview ? ["Source", "Reviewed By"] : []),
+  ];
+
+  const rows = deposits.map((dep, idx) => {
+    const receiptNo = resolveDepositReceiptNo(dep) || "—";
+    return [
+      idx + 1,
+      formatDate(dep.depositDate),
+      formatMonthLabel(dep.month),
+      dep.memberId?.name || "Member",
+      getPaymentMethodLabel(dep.paymentMethod),
+      dep.paymentAccountId?.accountName || "Account",
+      ...(includeRef
+        ? [receiptNo, dep.trxId || "—", dep.note || ""]
+        : []),
+      roundCurrency(dep.amount),
+      dep.status,
+      ...(includeReview
+        ? [
+            dep.entrySource.replace(/_/g, " "),
+            dep.reviewedBy?.name || dep.createdBy?.name || "—",
+          ]
+        : []),
+    ];
+  });
+
+  const stats = summarizeLedgerStatuses(deposits);
+  const totalAmount = roundCurrency(
+    deposits.reduce((sum, d) => sum + d.amount, 0),
+  );
+  rows.push([
+    "",
+    "Total (Listed)",
+    "",
+    `${deposits.length} record(s)`,
+    "",
+    "",
+    ...(includeRef ? ["", "", ""] : []),
+    totalAmount,
+    `Approved: ${formatLedgerMoney(stats.approvedAmount)}`,
+    ...(includeReview ? ["", ""] : []),
+  ]);
+
+  const sheetAoa = [
+    [`${resolvedBrand.siteName} — Deposits Statement (${opts.periodLabel})`],
+    [
+      `Generated: ${meta.timestampText}${opts.filterSummary ? `  •  ${opts.filterSummary}` : ""}`,
+    ],
+    [],
+    headers,
+    ...rows,
+  ];
+
+  const worksheet = buildAutoSizedWorksheet(
+    xlsx,
+    sheetAoa,
+    3,
+    headers.length,
+    [0, 1],
+  );
+  if (worksheet["!cols"]?.[0]) worksheet["!cols"][0] = { wch: 6 };
+
+  const summaryAoa = [
+    [`${resolvedBrand.siteName} — Export Summary`],
+    [`Generated: ${meta.timestampText}`],
+    [],
+    ["Metric", "Value"],
+    ["Period", opts.periodLabel],
+    ["Applied Filters", opts.filterSummary || "All Records"],
+    ["Total Matching Records", deposits.length],
+    ["Approved Deposits Total (BDT)", stats.approvedAmount],
+    ["Pending Deposits Total (BDT)", stats.pendingAmount],
+    ["Rejected Deposits Total (BDT)", stats.rejectedAmount],
+  ];
+  const summarySheet = buildAutoSizedWorksheet(xlsx, summaryAoa, 3, 2, [0, 1]);
+
+  const workbook = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(workbook, worksheet, "Deposits Ledger");
+  xlsx.utils.book_append_sheet(workbook, summarySheet, "Summary");
+  xlsx.writeFile(workbook, `${filePrefix}_Deposits_${meta.fileDate}.xlsx`);
+}
+
+function resolveLedgerPdfVerification<
+  T extends { verificationSig?: string | null },
+>(
+  items: T[],
+  resolveReceiptNo: (item: T) => string | null,
+): { verifyUrl: string | null; sealShort: string | null } {
+  if (typeof window === "undefined") {
+    return { verifyUrl: null, sealShort: null };
+  }
+  if (items.length === 1) {
+    const receiptNo = resolveReceiptNo(items[0]);
+    const sig = items[0].verificationSig || null;
+    if (receiptNo) {
+      return {
+        verifyUrl: `${window.location.origin}${buildReceiptVerifyPath(receiptNo, sig)}`,
+        sealShort: sig,
+      };
+    }
+  }
+  return {
+    verifyUrl: `${window.location.origin}/verify`,
+    sealShort: null,
+  };
+}
+
+export function computeLedgerPdfColumns(opts: {
+  marginX: number;
+  rightEdge: number;
+  isLandscape: boolean;
+  includeRef: boolean;
+  includeReview: boolean;
+}) {
+  const { marginX, rightEdge, isLandscape, includeRef, includeReview } = opts;
+  const colAmountRightX = rightEdge - (isLandscape ? 72 : 62);
+
+  if (isLandscape) {
+    const colMemberX = marginX + 86;
+    const colChannelX = marginX + 214;
+    const colRefX = marginX + 368;
+    const colReviewerX = includeRef ? marginX + 528 : marginX + 390;
+    return {
+      colAmountRightX,
+      colMemberX,
+      colChannelX,
+      colRefX,
+      colReviewerX,
+      dateWidth: 76,
+      memberWidth: 122,
+      channelWidth: includeRef || includeReview ? 148 : 260,
+      refWidth: includeReview ? 154 : 248,
+      reviewerWidth: includeRef ? 92 : 210,
+    };
+  }
+
+  // Portrait A4 (595pt wide): keep reviewer strictly left of right-aligned amount
+  const colMemberX = marginX + 70;
+  const colChannelX = marginX + 150;
+  const colRefX = marginX + 234;
+  const colReviewerX = includeRef ? marginX + 318 : marginX + 256;
+  return {
+    colAmountRightX,
+    colMemberX,
+    colChannelX,
+    colRefX,
+    colReviewerX,
+    dateWidth: 62,
+    memberWidth: 76,
+    channelWidth: includeRef || includeReview ? 78 : 185,
+    refWidth: includeReview ? 78 : 132,
+    reviewerWidth: includeRef ? 56 : 112,
+  };
+}
+
+/**
+ * Exports filtered Deposits statement to a clean editorial PDF (.pdf).
+ */
+export async function exportDepositsPdf(
+  deposits: IDeposit[],
+  opts: LedgerExportOptions,
+) {
+  const resolvedBrand = resolveExportBrand(opts.brand);
+  const filePrefix = makeFilePrefix(resolvedBrand.siteName);
+  const { verifyUrl, sealShort } = resolveLedgerPdfVerification(
+    deposits,
+    resolveDepositReceiptNo,
+  );
+  const [, logoDataUrl, qrDataUrl, { default: JsPdfCtor }] = await Promise.all([
+    waitForDocumentFonts(),
+    loadBrandLogoDataUrl(resolvedBrand.iconLogoUrl),
+    buildQrDataUrl(verifyUrl),
+    import("jspdf"),
+  ]);
+
+  const meta = getExportTimeMeta();
+  const isLandscape = opts.landscape !== false;
+  const doc = new JsPdfCtor({
+    orientation: isLandscape ? "landscape" : "portrait",
+    unit: "pt",
+    format: "a4",
+  });
+  const drawText = createPdfTextDrawer(doc);
+  const marginX = 36;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const contentWidth = pageWidth - marginX * 2;
+  const rightEdge = pageWidth - marginX;
+  const maxContentBottom = pageHeight - 52;
+  const includeRef = opts.includeReferenceDetails !== false;
+  const includeReview = opts.includeReviewMeta !== false;
+
+  drawEditorialHeader(doc, drawText, {
+    marginX,
+    pageWidth,
+    logoDataUrl,
+    qrDataUrl,
+    brandName: resolvedBrand.siteName,
+    brandTagline: resolvedBrand.tagline,
+    documentTitle: "DEPOSITS STATEMENT",
+    metaLine: `${opts.periodLabel}${opts.filterSummary ? ` • ${opts.filterSummary}` : ""}`,
+    timestampText: meta.timestampText,
+  });
+
+  let y = 90;
+  if (opts.includeSummaryStrip !== false) {
+    const stats = summarizeLedgerStatuses(deposits);
+    drawFourColumnSummaryStrip(doc, drawText, marginX, y, contentWidth, [
+      { label: "LISTED DEPOSITS", value: `${deposits.length} entries` },
+      {
+        label: "APPROVED TOTAL",
+        value: formatLedgerMoney(stats.approvedAmount),
+        accent: true,
+      },
+      { label: "PENDING QUEUE", value: formatLedgerMoney(stats.pendingAmount) },
+      { label: "REJECTED", value: formatLedgerMoney(stats.rejectedAmount) },
+    ]);
+    y += 58;
+  }
+
+  drawText("TRANSACTION LEDGER", marginX, y, {
+    fontSize: 8,
+    bold: true,
+    color: INK_BODY,
+  });
+  y += 8;
+
+  const cols = computeLedgerPdfColumns({
+    marginX,
+    rightEdge,
+    isLandscape,
+    includeRef,
+    includeReview,
+  });
+
+  const drawHeader = (topY: number) => {
+    doc.setFillColor(HEADER_BG[0], HEADER_BG[1], HEADER_BG[2]);
+    doc.rect(marginX, topY, contentWidth, 19, "F");
+    doc.setDrawColor(LINE_SUBTLE[0], LINE_SUBTLE[1], LINE_SUBTLE[2]);
+    doc.setLineWidth(0.5);
+    doc.line(marginX, topY, rightEdge, topY);
+    doc.line(marginX, topY + 19, rightEdge, topY + 19);
+
+    const textY = topY + 12.5;
+    drawText("DATE", marginX + 4, textY, { fontSize: 7.5, color: INK_MUTED });
+    drawText("MEMBER", cols.colMemberX, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+    });
+    drawText("CHANNEL", cols.colChannelX, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+    });
+    if (includeRef) {
+      drawText("REF / TRXID", cols.colRefX, textY, {
+        fontSize: 7.5,
+        color: INK_MUTED,
+      });
+    }
+    if (includeReview) {
+      drawText("REVIEWED BY", cols.colReviewerX, textY, {
+        fontSize: 7.5,
+        color: INK_MUTED,
+      });
+    }
+    drawText("AMOUNT", cols.colAmountRightX, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+    drawText("STATUS", rightEdge - 4, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+  };
+
+  drawHeader(y);
+  y += 19;
+
+  for (const dep of deposits) {
+    const memberName = dep.memberId?.name || "Member";
+    const channelText = `${getPaymentMethodLabel(dep.paymentMethod)} • ${dep.paymentAccountId?.accountName || "Account"}`;
+    const receiptNo = resolveDepositReceiptNo(dep);
+    const refText = [receiptNo, dep.trxId, dep.note].filter(Boolean).join(" • ") || "—";
+    const reviewerText = dep.reviewedBy?.name || dep.createdBy?.name || "—";
+
+    const lineStep = 10.5;
+    const memberLines = drawText.getWrappedLines(
+      memberName,
+      cols.memberWidth,
+      8,
+      false,
+    );
+    const channelLines = drawText.getWrappedLines(
+      channelText,
+      cols.channelWidth,
+      7.5,
+      false,
+    );
+    const refLines = includeRef
+      ? drawText.getWrappedLines(refText, cols.refWidth, 7.5, false)
+      : [];
+    const reviewerLines = includeReview
+      ? drawText.getWrappedLines(reviewerText, cols.reviewerWidth, 7.5, false)
+      : [];
+    const maxLines = Math.max(
+      1,
+      memberLines.length,
+      channelLines.length,
+      refLines.length,
+      reviewerLines.length,
+    );
+    const rowHeight = Math.max(20, maxLines * lineStep + 9);
+
+    if (y + rowHeight > maxContentBottom) {
+      doc.addPage();
+      y = 42;
+      drawHeader(y);
+      y += 19;
+    }
+
+    const textY = y + 13;
+    drawText(`${formatDate(dep.depositDate)} (${dep.month})`, marginX + 4, textY, {
+      fontSize: 7.5,
+      color: INK_BODY,
+      maxWidth: cols.dateWidth,
+      lineHeight: lineStep,
+    });
+    drawText(memberName, cols.colMemberX, textY, {
+      fontSize: 8,
+      color: INK_DARK,
+      maxWidth: cols.memberWidth,
+      lineHeight: lineStep,
+    });
+    drawText(channelText, cols.colChannelX, textY, {
+      fontSize: 7.5,
+      color: INK_BODY,
+      maxWidth: cols.channelWidth,
+      lineHeight: lineStep,
+    });
+    if (includeRef) {
+      drawText(refText, cols.colRefX, textY, {
+        fontSize: 7.5,
+        color: INK_MUTED,
+        maxWidth: cols.refWidth,
+        lineHeight: lineStep,
+      });
+    }
+    if (includeReview) {
+      drawText(reviewerText, cols.colReviewerX, textY, {
+        fontSize: 7.5,
+        color: INK_BODY,
+        maxWidth: cols.reviewerWidth,
+        lineHeight: lineStep,
+      });
+    }
+    drawText(formatLedgerMoney(dep.amount), cols.colAmountRightX, textY, {
+      fontSize: 8.5,
+      bold: dep.status === "APPROVED",
+      color: dep.status === "APPROVED" ? INK_EMERALD : INK_DARK,
+      align: "right",
+    });
+    drawText(dep.status, rightEdge - 4, textY, {
+      fontSize: 7.5,
+      color: resolveStatusPdfColor(dep.status),
+      align: "right",
+    });
+
+    doc.setDrawColor(230, 236, 233);
+    doc.setLineWidth(0.45);
+    doc.line(marginX, y + rowHeight, rightEdge, y + rowHeight);
+    y += rowHeight;
+  }
+
+  drawRunningFooters(
+    doc,
+    drawText,
+    marginX,
+    pageWidth,
+    pageHeight - 30,
+    meta.timestampText,
+    resolvedBrand.siteName,
+    sealShort,
+  );
+  doc.save(`${filePrefix}_Deposits_${meta.fileDate}.pdf`);
+}
+
+/**
+ * Exports filtered Returns & Settlements records to Excel (.xlsx).
+ */
+export async function exportReturnsExcel(
+  returnsList: IDepositReturn[],
+  opts: LedgerExportOptions,
+) {
+  const xlsx = await import("xlsx");
+  const resolvedBrand = resolveExportBrand(opts.brand);
+  const filePrefix = makeFilePrefix(resolvedBrand.siteName);
+  const meta = getExportTimeMeta();
+  const includeRef = opts.includeReferenceDetails !== false;
+  const includeReview = opts.includeReviewMeta !== false;
+
+  const headers = [
+    "SL.",
+    "Return Date",
+    "Member",
+    "Type",
+    "Method / Destination",
+    ...(includeRef ? ["Receipt #", "TrxID", "Reason"] : []),
+    "Amount (BDT)",
+    "Payout Fee (BDT)",
+    "Status",
+    ...(includeReview ? ["Source", "Reviewed By"] : []),
+  ];
+
+  let approvedCash = 0;
+  let approvedWaiver = 0;
+  let pendingTotal = 0;
+
+  const rows = returnsList.map((ret, idx) => {
+    if (ret.status === "APPROVED") {
+      if (ret.returnType === "DONATED_WAIVER") {
+        approvedWaiver = roundCurrency(approvedWaiver + ret.amount);
+      } else {
+        approvedCash = roundCurrency(approvedCash + ret.amount);
+      }
+    } else if (ret.status === "PENDING") {
+      pendingTotal = roundCurrency(pendingTotal + ret.amount);
+    }
+
+    const receiptNo = resolveReturnReceiptNo(ret) || "—";
+    const destination =
+      ret.returnType === "DONATED_WAIVER"
+        ? "Donated Group Reserve"
+        : [
+            ret.paymentMethod ? getPaymentMethodLabel(ret.paymentMethod) : "",
+            ret.paymentAccountId?.accountName || "",
+            ret.recipientAccount || "",
+          ]
+            .filter(Boolean)
+            .join(" • ") || "—";
+
+    return [
+      idx + 1,
+      formatDate(ret.returnDate),
+      ret.memberId?.name || "Member",
+      ret.returnType.replace(/_/g, " "),
+      destination,
+      ...(includeRef
+        ? [receiptNo, ret.trxId || "—", ret.reason || ""]
+        : []),
+      roundCurrency(ret.amount),
+      roundCurrency(ret.payoutFee || 0),
+      ret.status,
+      ...(includeReview
+        ? [
+            ret.entrySource.replace(/_/g, " "),
+            ret.reviewedBy?.name || ret.createdBy?.name || "—",
+          ]
+        : []),
+    ];
+  });
+
+  rows.push([
+    "",
+    "Total (Listed)",
+    "",
+    `${returnsList.length} record(s)`,
+    "",
+    ...(includeRef ? ["", "", ""] : []),
+    roundCurrency(returnsList.reduce((sum, r) => sum + r.amount, 0)),
+    roundCurrency(returnsList.reduce((sum, r) => sum + (r.payoutFee || 0), 0)),
+    `Cash: ${formatLedgerMoney(approvedCash)}`,
+    ...(includeReview ? ["", ""] : []),
+  ]);
+
+  const sheetAoa = [
+    [`${resolvedBrand.siteName} — Returns & Settlements (${opts.periodLabel})`],
+    [
+      `Generated: ${meta.timestampText}${opts.filterSummary ? `  •  ${opts.filterSummary}` : ""}`,
+    ],
+    [],
+    headers,
+    ...rows,
+  ];
+  const worksheet = buildAutoSizedWorksheet(
+    xlsx,
+    sheetAoa,
+    3,
+    headers.length,
+    [0, 1],
+  );
+  if (worksheet["!cols"]?.[0]) worksheet["!cols"][0] = { wch: 6 };
+
+  const summaryAoa = [
+    [`${resolvedBrand.siteName} — Returns Summary`],
+    [`Generated: ${meta.timestampText}`],
+    [],
+    ["Metric", "Value"],
+    ["Period", opts.periodLabel],
+    ["Applied Filters", opts.filterSummary || "All Records"],
+    ["Total Matching Records", returnsList.length],
+    ["Approved Cash Payouts (BDT)", approvedCash],
+    ["Approved Donated Reserve (BDT)", approvedWaiver],
+    ["Pending Returns Total (BDT)", pendingTotal],
+  ];
+  const summarySheet = buildAutoSizedWorksheet(xlsx, summaryAoa, 3, 2, [0, 1]);
+
+  const workbook = xlsx.utils.book_new();
+  xlsx.utils.book_append_sheet(workbook, worksheet, "Returns Ledger");
+  xlsx.utils.book_append_sheet(workbook, summarySheet, "Summary");
+  xlsx.writeFile(workbook, `${filePrefix}_Returns_${meta.fileDate}.xlsx`);
+}
+
+/**
+ * Exports filtered Returns & Settlements statement to a clean editorial PDF (.pdf).
+ */
+export async function exportReturnsPdf(
+  returnsList: IDepositReturn[],
+  opts: LedgerExportOptions,
+) {
+  const resolvedBrand = resolveExportBrand(opts.brand);
+  const filePrefix = makeFilePrefix(resolvedBrand.siteName);
+  const { verifyUrl, sealShort } = resolveLedgerPdfVerification(
+    returnsList,
+    resolveReturnReceiptNo,
+  );
+  const [, logoDataUrl, qrDataUrl, { default: JsPdfCtor }] = await Promise.all([
+    waitForDocumentFonts(),
+    loadBrandLogoDataUrl(resolvedBrand.iconLogoUrl),
+    buildQrDataUrl(verifyUrl),
+    import("jspdf"),
+  ]);
+
+  const meta = getExportTimeMeta();
+  const isLandscape = opts.landscape !== false;
+  const doc = new JsPdfCtor({
+    orientation: isLandscape ? "landscape" : "portrait",
+    unit: "pt",
+    format: "a4",
+  });
+  const drawText = createPdfTextDrawer(doc);
+  const marginX = 36;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const contentWidth = pageWidth - marginX * 2;
+  const rightEdge = pageWidth - marginX;
+  const maxContentBottom = pageHeight - 52;
+  const includeRef = opts.includeReferenceDetails !== false;
+  const includeReview = opts.includeReviewMeta !== false;
+
+  let approvedCash = 0;
+  let approvedWaiver = 0;
+  let pendingTotal = 0;
+  for (const ret of returnsList) {
+    if (ret.status === "APPROVED") {
+      if (ret.returnType === "DONATED_WAIVER") {
+        approvedWaiver = roundCurrency(approvedWaiver + ret.amount);
+      } else {
+        approvedCash = roundCurrency(approvedCash + ret.amount);
+      }
+    } else if (ret.status === "PENDING") {
+      pendingTotal = roundCurrency(pendingTotal + ret.amount);
+    }
+  }
+
+  drawEditorialHeader(doc, drawText, {
+    marginX,
+    pageWidth,
+    logoDataUrl,
+    qrDataUrl,
+    brandName: resolvedBrand.siteName,
+    brandTagline: resolvedBrand.tagline,
+    documentTitle: "RETURNS & SETTLEMENTS",
+    metaLine: `${opts.periodLabel}${opts.filterSummary ? ` • ${opts.filterSummary}` : ""}`,
+    timestampText: meta.timestampText,
+  });
+
+  let y = 90;
+  if (opts.includeSummaryStrip !== false) {
+    drawFourColumnSummaryStrip(doc, drawText, marginX, y, contentWidth, [
+      { label: "LISTED RECORDS", value: `${returnsList.length} entries` },
+      {
+        label: "CASH RETURNED",
+        value: formatLedgerMoney(approvedCash),
+        accent: true,
+      },
+      { label: "DONATED RESERVE", value: formatLedgerMoney(approvedWaiver) },
+      { label: "PENDING QUEUE", value: formatLedgerMoney(pendingTotal) },
+    ]);
+    y += 58;
+  }
+
+  drawText("SETTLEMENT LEDGER", marginX, y, {
+    fontSize: 8,
+    bold: true,
+    color: INK_BODY,
+  });
+  y += 8;
+
+  const cols = computeLedgerPdfColumns({
+    marginX,
+    rightEdge,
+    isLandscape,
+    includeRef,
+    includeReview,
+  });
+
+  const drawHeader = (topY: number) => {
+    doc.setFillColor(HEADER_BG[0], HEADER_BG[1], HEADER_BG[2]);
+    doc.rect(marginX, topY, contentWidth, 19, "F");
+    doc.setDrawColor(LINE_SUBTLE[0], LINE_SUBTLE[1], LINE_SUBTLE[2]);
+    doc.setLineWidth(0.5);
+    doc.line(marginX, topY, rightEdge, topY);
+    doc.line(marginX, topY + 19, rightEdge, topY + 19);
+
+    const textY = topY + 12.5;
+    drawText("DATE", marginX + 4, textY, { fontSize: 7.5, color: INK_MUTED });
+    drawText("MEMBER", cols.colMemberX, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+    });
+    drawText("TYPE & CHANNEL", cols.colChannelX, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+    });
+    if (includeRef) {
+      drawText("REF / REASON", cols.colRefX, textY, {
+        fontSize: 7.5,
+        color: INK_MUTED,
+      });
+    }
+    if (includeReview) {
+      drawText("REVIEWED BY", cols.colReviewerX, textY, {
+        fontSize: 7.5,
+        color: INK_MUTED,
+      });
+    }
+    drawText("AMOUNT", cols.colAmountRightX, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+    drawText("STATUS", rightEdge - 4, textY, {
+      fontSize: 7.5,
+      color: INK_MUTED,
+      align: "right",
+    });
+  };
+
+  drawHeader(y);
+  y += 19;
+
+  for (const ret of returnsList) {
+    const memberName = ret.memberId?.name || "Member";
+    const typeChannel =
+      ret.returnType === "DONATED_WAIVER"
+        ? "Donated Waiver (Group Reserve)"
+        : `${ret.returnType.replace(/_/g, " ")} • ${ret.paymentMethod ? getPaymentMethodLabel(ret.paymentMethod) : "Account"}`;
+    const receiptNo = resolveReturnReceiptNo(ret);
+    const refText =
+      [receiptNo, ret.trxId, ret.reason].filter(Boolean).join(" • ") || "—";
+    const reviewerText = ret.reviewedBy?.name || ret.createdBy?.name || "—";
+
+    const lineStep = 10.5;
+    const memberLines = drawText.getWrappedLines(
+      memberName,
+      cols.memberWidth,
+      8,
+      false,
+    );
+    const channelLines = drawText.getWrappedLines(
+      typeChannel,
+      cols.channelWidth,
+      7.5,
+      false,
+    );
+    const refLines = includeRef
+      ? drawText.getWrappedLines(refText, cols.refWidth, 7.5, false)
+      : [];
+    const reviewerLines = includeReview
+      ? drawText.getWrappedLines(reviewerText, cols.reviewerWidth, 7.5, false)
+      : [];
+    const maxLines = Math.max(
+      1,
+      memberLines.length,
+      channelLines.length,
+      refLines.length,
+      reviewerLines.length,
+    );
+    const rowHeight = Math.max(20, maxLines * lineStep + 9);
+
+    if (y + rowHeight > maxContentBottom) {
+      doc.addPage();
+      y = 42;
+      drawHeader(y);
+      y += 19;
+    }
+
+    const textY = y + 13;
+    drawText(formatDate(ret.returnDate), marginX + 4, textY, {
+      fontSize: 7.5,
+      color: INK_BODY,
+      maxWidth: cols.dateWidth,
+      lineHeight: lineStep,
+    });
+    drawText(memberName, cols.colMemberX, textY, {
+      fontSize: 8,
+      color: INK_DARK,
+      maxWidth: cols.memberWidth,
+      lineHeight: lineStep,
+    });
+    drawText(typeChannel, cols.colChannelX, textY, {
+      fontSize: 7.5,
+      color: INK_BODY,
+      maxWidth: cols.channelWidth,
+      lineHeight: lineStep,
+    });
+    if (includeRef) {
+      drawText(refText, cols.colRefX, textY, {
+        fontSize: 7.5,
+        color: INK_MUTED,
+        maxWidth: cols.refWidth,
+        lineHeight: lineStep,
+      });
+    }
+    if (includeReview) {
+      drawText(reviewerText, cols.colReviewerX, textY, {
+        fontSize: 7.5,
+        color: INK_BODY,
+        maxWidth: cols.reviewerWidth,
+        lineHeight: lineStep,
+      });
+    }
+    drawText(formatLedgerMoney(ret.amount), cols.colAmountRightX, textY, {
+      fontSize: 8.5,
+      color: INK_DEBIT,
+      align: "right",
+    });
+    drawText(ret.status, rightEdge - 4, textY, {
+      fontSize: 7.5,
+      color: resolveStatusPdfColor(ret.status),
+      align: "right",
+    });
+
+    doc.setDrawColor(230, 236, 233);
+    doc.setLineWidth(0.45);
+    doc.line(marginX, y + rowHeight, rightEdge, y + rowHeight);
+    y += rowHeight;
+  }
+
+  drawRunningFooters(
+    doc,
+    drawText,
+    marginX,
+    pageWidth,
+    pageHeight - 30,
+    meta.timestampText,
+    resolvedBrand.siteName,
+    sealShort,
+  );
+  doc.save(`${filePrefix}_Returns_${meta.fileDate}.pdf`);
 }

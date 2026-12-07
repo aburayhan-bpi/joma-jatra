@@ -39,6 +39,7 @@ import useSetParamsForPagination from "@/utils/setParamsForPagination";
 import {
   CheckSquare,
   Eye,
+  FileOutput,
   HandCoins,
   Pencil,
   Plus,
@@ -57,6 +58,10 @@ import ReviewReturnModal from "./ReviewReturnModal";
 const ReceiptModal = dynamic(() => import("@/components/shared/ReceiptModal"), {
   ssr: false,
 });
+const ExportStatementModal = dynamic(
+  () => import("@/components/shared/ExportStatementModal"),
+  { ssr: false },
+);
 
 /**
  * Returns & Settlements Ledger Page (/dashboard/returns)
@@ -73,14 +78,18 @@ export default function ReturnsPage() {
 
   const page = Number(searchParams.get("page") || "1");
   const search = searchParams.get("search") || "";
+  const fromDate = searchParams.get("fromDate") || "";
+  const toDate = searchParams.get("toDate") || "";
   const status = (searchParams.get("status") || "") as TransactionStatus | "";
   const returnType = (searchParams.get("returnType") || "") as ReturnType | "";
   const onlyDeleted = isAdmin && searchParams.get("trash") === "1";
 
-  const { data: returnsRes, isLoading } = useGetReturnsQuery({
+  const { data: returnsRes, isLoading, isError, refetch } = useGetReturnsQuery({
     page,
     limit: 12,
     search: search || undefined,
+    fromDate: fromDate || undefined,
+    toDate: toDate || undefined,
     status: status || undefined,
     returnType: returnType || undefined,
     onlyDeleted: onlyDeleted || undefined,
@@ -106,6 +115,7 @@ export default function ReturnsPage() {
   const [activeReceipt, setActiveReceipt] = useState<ReceiptModalData | null>(
     null,
   );
+  const [exportModalOpen, setExportModalOpen] = useState(false);
 
   // Derive deep-link modal state directly from URL without useEffect
   const isActionNew = searchParams.get("action") === "new";
@@ -150,6 +160,14 @@ export default function ReturnsPage() {
         subtitle="Track partial withdrawals, member exit settlements, and payout proofs"
         actions={
           <>
+            <button
+              type="button"
+              onClick={() => setExportModalOpen(true)}
+              className="inline-flex items-center justify-center gap-1.5 h-9 min-h-9 px-3.5 rounded border border-[#b4cabe] bg-card text-foreground text-xs font-medium leading-none shadow-[0_1px_2px_rgba(7,42,31,0.05)] hover:bg-muted hover:border-[#8faea0] transition-colors cursor-pointer"
+            >
+              <FileOutput className="w-3.5 h-3.5 text-primary" />
+              Export
+            </button>
             {isAdmin && (
               <button
                 type="button"
@@ -188,6 +206,49 @@ export default function ReturnsPage() {
           className="flex-1 min-w-52"
         />
 
+        <div className="flex items-center gap-1.5 h-9 px-2 rounded border border-input bg-card">
+          <span className="text-[11px] font-medium text-muted-foreground">
+            From
+          </span>
+          <input
+            type="date"
+            value={fromDate}
+            max={toDate || undefined}
+            onChange={(e) => {
+              const nextFrom = e.target.value;
+              setParams({
+                fromDate: nextFrom || null,
+                toDate: nextFrom && toDate && nextFrom > toDate ? nextFrom : toDate || null,
+                page: 1,
+              });
+            }}
+            aria-label="Filter from date"
+            className="bg-transparent text-xs text-foreground focus:outline-none"
+          />
+          <span className="text-xs text-muted-foreground">–</span>
+          <span className="text-[11px] font-medium text-muted-foreground">
+            To
+          </span>
+          <input
+            type="date"
+            value={toDate}
+            min={fromDate || undefined}
+            onChange={(e) => {
+              const nextTo = e.target.value;
+              setParams({
+                toDate: nextTo || null,
+                fromDate:
+                  fromDate && nextTo && nextTo < fromDate
+                    ? nextTo
+                    : fromDate || null,
+                page: 1,
+              });
+            }}
+            aria-label="Filter to date"
+            className="bg-transparent text-xs text-foreground focus:outline-none"
+          />
+        </div>
+
         <AppSelect
           value={status}
           onChange={(val) => setParams({ status: val || null, page: 1 })}
@@ -211,13 +272,15 @@ export default function ReturnsPage() {
           className="w-44 text-xs"
         />
 
-        {(status || returnType || search) && (
+        {(status || returnType || fromDate || toDate || search) && (
           <button
             type="button"
             onClick={() =>
               setParams({
                 status: null,
                 returnType: null,
+                fromDate: null,
+                toDate: null,
                 search: null,
                 page: 1,
               })
@@ -232,6 +295,17 @@ export default function ReturnsPage() {
       {/* Returns Table */}
       {isLoading ? (
         <InlineLoader text="Loading returns..." />
+      ) : isError ? (
+        <EmptyState
+          tone="search"
+          icon={<SearchX className="w-5 h-5" />}
+          title="Could not load returns"
+          description="There was a problem loading return records. Please check your filters and retry."
+          action={{
+            label: "Retry",
+            onClick: () => void refetch(),
+          }}
+        />
       ) : returns.length === 0 ? (
         onlyDeleted ? (
           <EmptyState
@@ -240,7 +314,18 @@ export default function ReturnsPage() {
             title="Trash is empty"
             description="No deleted return or settlement records found. Soft-deleted entries appear here for Admin recovery."
           />
-        ) : search || status || returnType ? (
+        ) : page > 1 && (meta?.total ?? 0) > 0 ? (
+          <EmptyState
+            tone="search"
+            icon={<SearchX className="w-5 h-5" />}
+            title="No returns on this page"
+            description="Records have shifted. Return to page 1 to view matching return entries."
+            action={{
+              label: "Back to Page 1",
+              onClick: () => setParams({ page: 1 }),
+            }}
+          />
+        ) : search || status || returnType || fromDate || toDate ? (
           <EmptyState
             tone="search"
             icon={<SearchX className="w-5 h-5" />}
@@ -252,6 +337,8 @@ export default function ReturnsPage() {
                 setParams({
                   status: null,
                   returnType: null,
+                  fromDate: null,
+                  toDate: null,
                   search: null,
                   page: 1,
                 }),
@@ -603,6 +690,20 @@ export default function ReturnsPage() {
         loading={isDeleting}
         onConfirm={handleConfirmDelete}
         onClose={() => setDeletingReturn(null)}
+      />
+
+      <ExportStatementModal
+        isOpen={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        mode="returns"
+        initialFilters={{
+          search,
+          fromDate,
+          toDate,
+          status,
+          returnType,
+          onlyDeleted,
+        }}
       />
     </div>
   );

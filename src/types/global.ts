@@ -443,6 +443,8 @@ export interface IDepositsQuery extends IListQueryParams {
   status?: TransactionStatus | "";
   paymentMethod?: PaymentMethodType | "";
   paymentAccountId?: string;
+  fromDate?: string;
+  toDate?: string;
   onlyDeleted?: boolean;
 }
 
@@ -476,6 +478,22 @@ export interface IReviewDepositPayload {
   status: "APPROVED" | "REJECTED";
   rejectionReason?: string;
 }
+
+export interface IBatchApproveDepositsPayload {
+  ids: string[];
+  status: "APPROVED";
+}
+
+export interface IBatchApproveDepositsData {
+  approvedCount: number;
+  skippedCount: number;
+  totalApprovedAmount: number;
+  approvedIds: string[];
+  skipped: { id: string; reason: string }[];
+}
+
+export type IBatchApproveDepositsResponse =
+  IBaseResponse<IBatchApproveDepositsData>;
 
 export type IDepositsResponse = IBaseResponse<IDeposit[]>;
 export type IDepositResponse = IBaseResponse<IDeposit>;
@@ -528,6 +546,8 @@ export interface IReturnsQuery extends IListQueryParams {
   status?: TransactionStatus | "";
   returnType?: ReturnType | "";
   paymentMethod?: PaymentMethodType | "";
+  fromDate?: string;
+  toDate?: string;
   onlyDeleted?: boolean;
 }
 

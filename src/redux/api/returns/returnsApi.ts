@@ -96,6 +96,7 @@ const returnsApi = baseApi.injectEndpoints({
 
 export const {
   useGetReturnsQuery,
+  useLazyGetReturnsQuery,
   useCreateReturnMutation,
   useUpdateReturnMutation,
   useReviewReturnMutation,
