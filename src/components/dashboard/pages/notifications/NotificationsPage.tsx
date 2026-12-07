@@ -31,6 +31,12 @@ import {
   INotificationCampaign,
 } from "@/types/global";
 import { getApiErrorMessage } from "@/utils/formatMoney";
+import {
+  extractBodyUrls,
+  formatUrlPreviewLabel,
+  inspectDestinationUrl,
+  renderLinkifiedText,
+} from "@/utils/urlPreview";
 import useSetParamsForPagination from "@/utils/setParamsForPagination";
 import {
   AlertTriangle,
@@ -39,7 +45,9 @@ import {
   CheckCircle2,
   Clock,
   Edit3,
+  ExternalLink,
   Inbox,
+  Link2,
   Megaphone,
   PartyPopper,
   Plus,
@@ -323,13 +331,41 @@ export default function NotificationsPage() {
       return;
     }
 
-    const cleanActions = actions
-      .filter((a) => a.title.trim().length > 0)
-      .slice(0, 2)
-      .map((a) => ({
-        title: a.title.trim(),
-        url: a.url.trim() || "/dashboard",
-      }));
+    const resolveValidClickUrl = (raw: string): string | null => {
+      const inspected = inspectDestinationUrl(raw);
+      if (inspected.kind === "localhost_convertible" && inspected.relativeSuggestion) {
+        return inspected.relativeSuggestion;
+      }
+      if (inspected.kind === "invalid") {
+        return null;
+      }
+      return raw.trim() || "/dashboard";
+    };
+
+    const resolvedClickUrl = resolveValidClickUrl(clickUrl);
+    if (!resolvedClickUrl) {
+      toast.error(
+        "Destination URL must be an internal path (e.g. /dashboard) or https:// URL.",
+      );
+      return;
+    }
+
+    const cleanActions: INotificationActionButton[] = [];
+    for (const act of actions) {
+      if (act.title.trim().length === 0) continue;
+      const resolvedActUrl = resolveValidClickUrl(act.url);
+      if (!resolvedActUrl) {
+        toast.error(
+          `Action button "${act.title.trim()}" needs a valid /path or https:// URL.`,
+        );
+        return;
+      }
+      cleanActions.push({
+        title: act.title.trim(),
+        url: resolvedActUrl,
+      });
+      if (cleanActions.length >= 2) break;
+    }
 
     try {
       if (editingId) {
@@ -341,7 +377,7 @@ export default function NotificationsPage() {
           badgeText: badgeText.trim(),
           iconEmoji: "",
           imageUrl: imageUrl.trim(),
-          clickUrl: clickUrl.trim() || "/dashboard",
+          clickUrl: resolvedClickUrl,
           actions: cleanActions,
           audience,
           targetUserIds: audience === "CUSTOM_USERS" ? targetUserIds : [],
@@ -368,7 +404,7 @@ export default function NotificationsPage() {
           badgeText: badgeText.trim(),
           iconEmoji: "",
           imageUrl: imageUrl.trim(),
-          clickUrl: clickUrl.trim() || "/dashboard",
+          clickUrl: resolvedClickUrl,
           actions: cleanActions,
           audience,
           targetUserIds: audience === "CUSTOM_USERS" ? targetUserIds : [],
@@ -412,6 +448,11 @@ export default function NotificationsPage() {
   const campaigns = campaignsRes?.data || [];
   const campaignsMeta = campaignsRes?.meta;
   const currentDeviceCount = configRes?.data?.myDevices.length || 0;
+  const bodyUrls = useMemo(() => extractBodyUrls(body), [body]);
+  const clickUrlPreview = useMemo(
+    () => inspectDestinationUrl(clickUrl),
+    [clickUrl],
+  );
 
   return (
     <div className="space-y-5 min-w-0 w-full overflow-x-clip">
@@ -625,6 +666,30 @@ export default function NotificationsPage() {
                 placeholder="Write a concise, clear message..."
                 className="bg-background text-xs min-h-[88px]"
               />
+              {bodyUrls.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  {bodyUrls.slice(0, 3).map((url) => {
+                    const info = formatUrlPreviewLabel(url);
+                    return (
+                      <a
+                        key={url}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={url}
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded border border-border bg-muted/40 hover:bg-muted text-[11px] text-foreground transition-colors cursor-pointer max-w-full"
+                      >
+                        <Link2 className="w-3 h-3 text-primary shrink-0" />
+                        <span className="truncate font-medium">
+                          {info.host}
+                          {info.path !== "/" ? info.path : ""}
+                        </span>
+                        <ExternalLink className="w-2.5 h-2.5 text-muted-foreground shrink-0" />
+                      </a>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Rich Banner Image */}
@@ -633,6 +698,7 @@ export default function NotificationsPage() {
                 value={imageUrl}
                 onChange={setImageUrl}
                 label="Banner Image (Optional)"
+                attachedText="Banner attached"
                 folder="joma-jatra/notifications"
               />
               <Input
@@ -656,6 +722,42 @@ export default function NotificationsPage() {
                 placeholder="/dashboard"
                 className="bg-background text-xs font-mono"
               />
+              <div
+                className={`flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-[11px] ${
+                  clickUrlPreview.kind === "invalid"
+                    ? "border-amber-300 bg-amber-50/70 text-amber-900"
+                    : "border-border bg-muted/30 text-muted-foreground"
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 min-w-0">
+                  <Link2 className="w-3 h-3 text-primary shrink-0" />
+                  <span className="truncate">{clickUrlPreview.label}</span>
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  {clickUrlPreview.kind === "localhost_convertible" &&
+                    clickUrlPreview.relativeSuggestion && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setClickUrl(clickUrlPreview.relativeSuggestion!)
+                        }
+                        className="px-2 py-0.5 rounded bg-primary text-primary-foreground text-[10px] font-medium hover:bg-brand-dark cursor-pointer"
+                      >
+                        Use {clickUrlPreview.relativeSuggestion}
+                      </button>
+                    )}
+                  {clickUrlPreview.href && (
+                    <a
+                      href={clickUrlPreview.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline cursor-pointer"
+                    >
+                      Test Link <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
+              </div>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_ROUTES.map((r) => (
                   <button
@@ -1031,7 +1133,7 @@ export default function NotificationsPage() {
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground line-clamp-2 break-words">
-                      {camp.body}
+                      {renderLinkifiedText(camp.body)}
                     </p>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground pt-1">
                       <span>

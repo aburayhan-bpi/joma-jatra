@@ -17,6 +17,7 @@ import { useAppSelector } from "@/redux/hook";
 import { NotificationStyle } from "@/types/backend";
 import { INotificationPreferences } from "@/types/global";
 import { getApiErrorMessage } from "@/utils/formatMoney";
+import { isRenderableImageUrl, renderLinkifiedText } from "@/utils/urlPreview";
 import {
   AlertTriangle,
   Bell,
@@ -33,6 +34,7 @@ import {
   Smartphone,
   Trash2,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -509,8 +511,25 @@ export default function DeviceAndInboxTab() {
                     )}
                   </div>
                   <p className="text-xs text-muted-foreground whitespace-pre-line break-words">
-                    {item.body}
+                    {renderLinkifiedText(item.body)}
                   </p>
+                  {item.imageUrl && isRenderableImageUrl(item.imageUrl) && (
+                    <a
+                      href={item.imageUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-block mt-1 rounded border border-border overflow-hidden bg-card max-w-xs cursor-pointer"
+                    >
+                      <Image
+                        src={item.imageUrl}
+                        alt={item.title}
+                        width={360}
+                        height={200}
+                        unoptimized
+                        className="max-h-28 w-auto object-contain"
+                      />
+                    </a>
+                  )}
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground pt-1">
                     <span>
                       From {item.sentBy?.name || "Management"} &middot;{" "}

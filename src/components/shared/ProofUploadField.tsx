@@ -2,9 +2,9 @@
 
 import { useUploadProofMutation } from "@/redux/api/deposits/depositsApi";
 import { getApiErrorMessage } from "@/utils/formatMoney";
-import { ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { ImageOff, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import Image from "next/image";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 interface ProofUploadFieldProps {
@@ -36,6 +36,39 @@ function isRenderableProofUrl(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+function ProofThumbnail({
+  src,
+  alt,
+  imageFit,
+}: {
+  src: string;
+  alt: string;
+  imageFit: "cover" | "contain";
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (!isRenderableProofUrl(src) || failed) {
+    return (
+      <ImageOff
+        className="w-4 h-4 text-muted-foreground"
+        aria-label="Image preview unavailable"
+      />
+    );
+  }
+
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      unoptimized
+      sizes="56px"
+      onError={() => setFailed(true)}
+      className={imageFit === "contain" ? "object-contain p-1" : "object-cover"}
+    />
+  );
 }
 
 /**
@@ -91,20 +124,12 @@ export default function ProofUploadField({
               imageFit === "contain" ? "p-1" : ""
             }`}
           >
-            {isRenderableProofUrl(value) ? (
-              <Image
-                src={value.trim()}
-                alt={attachedText}
-                fill
-                unoptimized
-                sizes="56px"
-                className={
-                  imageFit === "contain" ? "object-contain p-1" : "object-cover"
-                }
-              />
-            ) : (
-              <ImagePlus className="w-4 h-4 text-muted-foreground" />
-            )}
+            <ProofThumbnail
+              key={value.trim()}
+              src={value.trim()}
+              alt={attachedText}
+              imageFit={imageFit}
+            />
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-foreground truncate">

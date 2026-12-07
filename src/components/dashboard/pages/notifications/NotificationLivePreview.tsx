@@ -5,9 +5,19 @@ import { DEFAULT_SITE_CONFIG } from "@/lib/site-config";
 import { NotificationChannel, NotificationStyle } from "@/types/backend";
 import { INotificationActionButton } from "@/types/global";
 import {
+  extractBodyUrls,
+  formatUrlPreviewLabel,
+  inspectDestinationUrl,
+  isRenderableImageUrl,
+  renderLinkifiedText,
+} from "@/utils/urlPreview";
+import {
   AlertTriangle,
   Bell,
   Clock,
+  ExternalLink,
+  ImageOff,
+  Link2,
   Lock,
   Mail,
   Megaphone,
@@ -62,21 +72,60 @@ const STYLE_ICON_MAP: Record<
   },
 };
 
-function isRenderableImageUrl(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
-    return trimmed.length > 1;
-  }
-  try {
-    const parsed = new URL(trimmed);
+function BannerPreviewImage({
+  src,
+  alt,
+  variant,
+}: {
+  src: string;
+  alt: string;
+  variant: "desktop" | "mobile" | "email";
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
     return (
-      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-      Boolean(parsed.hostname)
+      <div className="w-full rounded border border-amber-300/70 bg-amber-50/70 px-3 py-2 flex items-center gap-2 text-[11px] text-amber-900">
+        <ImageOff className="w-3.5 h-3.5 shrink-0 text-amber-700" />
+        <span className="truncate">
+          Preview image could not load from this URL — verify it links directly to an image.
+        </span>
+      </div>
     );
-  } catch {
-    return false;
   }
+
+  const maxHeightClass =
+    variant === "mobile"
+      ? "max-h-48"
+      : variant === "email"
+        ? "max-h-40"
+        : "max-h-56";
+
+  return (
+    <div
+      className={
+        variant === "email"
+          ? "w-fit max-w-full rounded overflow-hidden border border-border/80 bg-card"
+          : `w-full overflow-hidden border border-black/10 bg-muted/40 flex items-center justify-center ${
+              variant === "mobile" ? "rounded-lg" : "rounded"
+            }`
+      }
+    >
+      <Image
+        src={src}
+        alt={alt}
+        width={600}
+        height={360}
+        unoptimized
+        onError={() => setFailed(true)}
+        className={
+          variant === "email"
+            ? `w-auto h-auto ${maxHeightClass} max-w-full object-contain block`
+            : `w-full h-auto ${maxHeightClass} object-contain`
+        }
+      />
+    </div>
+  );
 }
 
 /**
@@ -113,6 +162,8 @@ export default function NotificationLivePreview({
   const hasPush = channel === "PUSH" || channel === "BOTH";
   const hasEmail = channel === "EMAIL" || channel === "BOTH";
   const safeBannerUrl = isRenderableImageUrl(imageUrl) ? imageUrl.trim() : "";
+  const destinationInfo = inspectDestinationUrl(clickUrl);
+  const bodyUrls = extractBodyUrls(body);
 
   const toastSurface = darkOS
     ? "bg-[#1f2428] text-[#f3f4f6] border-[#30363d]"
@@ -223,9 +274,22 @@ export default function NotificationLivePreview({
                 <Monitor className="w-3.5 h-3.5" />
                 Desktop Notification
               </span>
-              <span className="font-mono text-[10px] truncate min-w-0">
-                {clickUrl || "/dashboard"}
-              </span>
+              {destinationInfo.href ? (
+                <a
+                  href={destinationInfo.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`Open destination: ${destinationInfo.href}`}
+                  className="inline-flex items-center gap-1 font-mono text-[10px] text-primary hover:underline truncate min-w-0 cursor-pointer"
+                >
+                  <span className="truncate">{clickUrl || "/dashboard"}</span>
+                  <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                </a>
+              ) : (
+                <span className="font-mono text-[10px] text-amber-700 truncate min-w-0">
+                  {clickUrl || "/dashboard"}
+                </span>
+              )}
             </div>
 
             <div
@@ -275,35 +339,46 @@ export default function NotificationLivePreview({
                     <p
                       className={`text-xs leading-relaxed mt-0.5 line-clamp-3 whitespace-pre-line break-words ${toastSubtle}`}
                     >
-                      {displayBody}
+                      {renderLinkifiedText(displayBody)}
                     </p>
                   </div>
                 </div>
 
                 {safeBannerUrl && (
-                  <div className="w-full rounded overflow-hidden border border-black/10 bg-muted/40 flex items-center justify-center">
-                    <Image
-                      src={safeBannerUrl}
-                      alt="Notification attachment"
-                      width={600}
-                      height={360}
-                      unoptimized
-                      className="w-full h-auto max-h-56 object-contain"
-                    />
-                  </div>
+                  <BannerPreviewImage
+                    key={safeBannerUrl}
+                    src={safeBannerUrl}
+                    alt="Notification attachment"
+                    variant="desktop"
+                  />
                 )}
 
                 {validActions.length > 0 && (
                   <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 pt-0.5">
-                    {validActions.map((act, idx) => (
-                      <div
-                        key={idx}
-                        title={act.url || "/dashboard"}
-                        className={`px-2.5 py-1.5 rounded border text-[11px] font-medium text-center truncate ${toastAction}`}
-                      >
-                        {act.title}
-                      </div>
-                    ))}
+                    {validActions.map((act, idx) => {
+                      const actInfo = inspectDestinationUrl(act.url);
+                      return actInfo.href ? (
+                        <a
+                          key={idx}
+                          href={actInfo.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Preview action: ${actInfo.href}`}
+                          className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded border text-[11px] font-medium text-center truncate hover:opacity-85 cursor-pointer ${toastAction}`}
+                        >
+                          <span className="truncate">{act.title}</span>
+                          <ExternalLink className="w-2.5 h-2.5 shrink-0 opacity-70" />
+                        </a>
+                      ) : (
+                        <div
+                          key={idx}
+                          title={act.url || "/dashboard"}
+                          className={`px-2.5 py-1.5 rounded border text-[11px] font-medium text-center truncate ${toastAction}`}
+                        >
+                          {act.title}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -356,22 +431,18 @@ export default function NotificationLivePreview({
                     <p
                       className={`text-[11px] leading-snug mt-0.5 line-clamp-3 whitespace-pre-line break-words ${toastSubtle}`}
                     >
-                      {displayBody}
+                      {renderLinkifiedText(displayBody)}
                     </p>
                   </div>
                 </div>
 
                 {safeBannerUrl && (
-                  <div className="w-full rounded-lg overflow-hidden border border-black/10 bg-muted/40 flex items-center justify-center">
-                    <Image
-                      src={safeBannerUrl}
-                      alt="Mobile attachment"
-                      width={500}
-                      height={320}
-                      unoptimized
-                      className="w-full h-auto max-h-48 object-contain"
-                    />
-                  </div>
+                  <BannerPreviewImage
+                    key={safeBannerUrl}
+                    src={safeBannerUrl}
+                    alt="Mobile attachment"
+                    variant="mobile"
+                  />
                 )}
 
                 {validActions.length > 0 && (
@@ -393,9 +464,44 @@ export default function NotificationLivePreview({
           </div>
         </div>
 
+        {/* Link Preview Cards when URLs are embedded in Message Body */}
+        {bodyUrls.length > 0 && (
+          <div className="space-y-1.5">
+            {bodyUrls.slice(0, 2).map((url) => {
+              const info = formatUrlPreviewLabel(url);
+              return (
+                <a
+                  key={url}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-2.5 rounded border border-border bg-muted/25 px-3 py-2 hover:bg-muted/50 transition-colors cursor-pointer group"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-7 h-7 rounded bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                      <Link2 className="w-3.5 h-3.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold text-foreground truncate">
+                        {info.host}
+                      </p>
+                      <p className="text-[10px] font-mono text-muted-foreground truncate">
+                        {url}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary shrink-0 group-hover:underline">
+                    Open <ExternalLink className="w-3 h-3" />
+                  </span>
+                </a>
+              );
+            })}
+          </div>
+        )}
+
         {/* Clean Email Digest Strip */}
         {hasEmail && (
-          <div className="rounded border border-border bg-background px-3.5 py-2.5 space-y-1">
+          <div className="rounded border border-border bg-background px-3.5 py-2.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
               <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
                 <Mail className="w-3.5 h-3.5 text-primary" />
@@ -407,9 +513,37 @@ export default function NotificationLivePreview({
                 </span>
               )}
             </div>
-            <p className="text-xs text-muted-foreground line-clamp-1">
-              {displayBody}
+            <p className="text-xs text-muted-foreground whitespace-pre-line break-words line-clamp-2">
+              {renderLinkifiedText(displayBody)}
             </p>
+            {safeBannerUrl && (
+              <BannerPreviewImage
+                key={`email-${safeBannerUrl}`}
+                src={safeBannerUrl}
+                alt="Email banner"
+                variant="email"
+              />
+            )}
+            {destinationInfo.href && (
+              <div className="pt-1 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                <span>
+                  Email CTA button preview:{" "}
+                  <strong className="font-medium text-foreground">
+                    Open in {siteConfig.shortName}
+                  </strong>
+                </span>
+                <a
+                  href={destinationInfo.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`Test email destination link: ${destinationInfo.href}`}
+                  className="inline-flex items-center gap-1 font-mono text-[10px] text-primary hover:underline cursor-pointer"
+                >
+                  <span>{destinationInfo.raw}</span>
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              </div>
+            )}
           </div>
         )}
       </div>
