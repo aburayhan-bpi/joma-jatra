@@ -182,6 +182,7 @@ export function Sidebar({ isOpen, isCollapsed, onClose }: SidebarProps) {
                       <Link
                         key={item.id}
                         href={item.href}
+                        prefetch={item.group === "ledger" ? undefined : false}
                         onClick={onClose}
                         title={effectiveCollapsed ? collapsedTitle : undefined}
                         className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded text-[13px] leading-5 font-medium transition-colors cursor-pointer ${

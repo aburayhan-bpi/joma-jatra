@@ -234,8 +234,8 @@
   --kpi-purple: #dc3545;
   --kpi-sky: #fc9607;
 
-  /* Success Colors - Logo Fresh Leaf Green */
-  --success: #229943;
+  /* Success Colors - WCAG AA Compliant Leaf Green */
+  --success: #15803d;
   --success-80: color-mix(in srgb, var(--success) 80%, transparent);
   --success-50: color-mix(in srgb, var(--success) 50%, transparent);
   --success-20: color-mix(in srgb, var(--success) 20%, transparent);

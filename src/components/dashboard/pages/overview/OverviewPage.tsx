@@ -58,17 +58,15 @@ import {
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import { toast } from "sonner";
 import type { OverviewInfoCardKey } from "./FundCardInfoModal";
+
+const OverviewSavingsChart = dynamic(() => import("./OverviewSavingsChart"), {
+  ssr: false,
+  loading: () => (
+    <div className="h-64 w-full rounded bg-muted/30 animate-pulse" />
+  ),
+});
 
 const DonatedReserveModal = dynamic(() => import("./DonatedReserveModal"), {
   ssr: false,
@@ -772,53 +770,7 @@ export default function OverviewPage() {
           </div>
 
           {chartData.length > 0 ? (
-            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} barGap={6}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="#d7e5dd"
-                  />
-                  <XAxis
-                    dataKey="month"
-                    tick={{ fontSize: 12, fill: "#557066" }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    tick={{ fontSize: 11, fill: "#557066" }}
-                    axisLine={false}
-                    tickLine={false}
-                    width={62}
-                    tickFormatter={(v) => `৳${Number(v).toLocaleString()}`}
-                  />
-                  <Tooltip
-                    formatter={(value) => formatTaka(Number(value))}
-                    contentStyle={{
-                      backgroundColor: "#ffffff",
-                      border: "1px solid #d7e5dd",
-                      borderRadius: "6px",
-                      fontSize: "12px",
-                    }}
-                  />
-                  <Bar
-                    dataKey="target"
-                    name="Target"
-                    fill="#d7e5dd"
-                    radius={[2, 2, 0, 0]}
-                    maxBarSize={28}
-                  />
-                  <Bar
-                    dataKey="collected"
-                    name="Collected"
-                    fill="#046c4e"
-                    radius={[2, 2, 0, 0]}
-                    maxBarSize={28}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
+            <OverviewSavingsChart data={chartData} />
           ) : (
             <EmptyState
               variant="embedded"

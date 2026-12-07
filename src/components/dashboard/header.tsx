@@ -161,6 +161,8 @@ export function Header({
         {/* Quick Deposit CTA */}
         <Link
           href="/dashboard/deposits?action=new"
+          title="Add Deposit"
+          aria-label="Add Deposit"
           className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded border border-primary bg-primary text-primary-foreground text-xs font-medium leading-none hover:bg-brand-dark hover:border-brand-dark transition-colors cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
