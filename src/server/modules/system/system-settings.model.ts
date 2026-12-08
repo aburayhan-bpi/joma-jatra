@@ -8,6 +8,8 @@ export interface ISystemSettingsDocument extends Document {
   retentionCount: number;
   emailBackupOnAuto: boolean;
   backupRecipientEmail: string;
+  emailBackupEncryptionEnabled: boolean;
+  emailBackupPassphraseEnc?: string;
   lastAutoBackupAt?: Date | null;
   lastAutoBackupStatus?: "SUCCESS" | "FAILED" | null;
   lastAutoBackupMessage?: string | null;
@@ -74,6 +76,15 @@ const systemSettingsSchema = new Schema<ISystemSettingsDocument>(
       lowercase: true,
       default: "",
     },
+    emailBackupEncryptionEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    emailBackupPassphraseEnc: {
+      type: String,
+      default: "",
+      select: false,
+    },
     lastAutoBackupAt: {
       type: Date,
       default: null,
@@ -136,7 +147,8 @@ if (
   mongoose.models.SystemSettings &&
   (!mongoose.models.SystemSettings.schema.path("groupMissionTitle") ||
     !mongoose.models.SystemSettings.schema.path("autoNotificationRules") ||
-    !mongoose.models.SystemSettings.schema.path("siteConfig.siteName"))
+    !mongoose.models.SystemSettings.schema.path("siteConfig.siteName") ||
+    !mongoose.models.SystemSettings.schema.path("emailBackupEncryptionEnabled"))
 ) {
   mongoose.deleteModel("SystemSettings");
 }

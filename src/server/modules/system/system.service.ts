@@ -7,6 +7,7 @@ import {
 } from "@/lib/backup-recipients";
 import { BackupTrigger } from "@/types/backend";
 import {
+  ISyncBackupsEmailResult,
   ISystemBackupCounts,
   ISystemBackupPolicy,
   ISystemHealthSummary,
@@ -21,7 +22,10 @@ import {
 import { connectDB } from "../../core/db";
 import { serverEnv } from "../../core/env";
 import { safeSendEmail } from "../../shared/email";
-import { buildBackupSnapshotEmail } from "../../shared/email-templates";
+import {
+  buildBackupArchiveSyncEmail,
+  buildBackupSnapshotEmail,
+} from "../../shared/email-templates";
 import { toObjectId } from "../../shared/normalize";
 import {
   buildPaginationMeta,
@@ -44,7 +48,10 @@ import {
   buildBackupEnvelope,
   parseAndValidateBackupEnvelope,
   RawBackupCollections,
+  sealSecretText,
+  unsealSecretText,
 } from "./backup-codec";
+import { dispatchAutoEventPush } from "../notifications/notification.service";
 import { SystemBackupModel } from "./system-backup.model";
 import { SystemSettingsModel } from "./system-settings.model";
 import { invalidateSiteConfigCache } from "./site-config.service";
@@ -123,10 +130,55 @@ async function readLiveRawCollections(): Promise<RawBackupCollections> {
   return Object.fromEntries(entries) as RawBackupCollections;
 }
 
-async function getOrInitPolicyDoc() {
-  const existing = await SystemSettingsModel.findOne({ key: "backup_policy" });
+function getBackupPassphraseSecret(): string {
+  return process.env.BACKUP_ENCRYPTION_SECRET?.trim() || serverEnv.jwtAccessSecret;
+}
+
+async function getOrInitPolicyDoc(includePassphrase = false) {
+  const query = SystemSettingsModel.findOne({ key: "backup_policy" });
+  if (includePassphrase) {
+    query.select("+emailBackupPassphraseEnc");
+  }
+  const existing = await query;
   if (existing) return existing;
   return SystemSettingsModel.create({ key: "backup_policy" });
+}
+
+function resolveStoredEmailPassphrase(
+  policyDoc: Awaited<ReturnType<typeof getOrInitPolicyDoc>>,
+): string | undefined {
+  if (!policyDoc.emailBackupEncryptionEnabled || !policyDoc.emailBackupPassphraseEnc) {
+    return undefined;
+  }
+  return unsealSecretText(
+    policyDoc.emailBackupPassphraseEnc,
+    getBackupPassphraseSecret(),
+  );
+}
+
+async function notifyAdminBackupIssue(reason: string): Promise<void> {
+  try {
+    const admins = await UserModel.find({
+      role: "ADMIN",
+      status: "ACTIVE",
+      isDeleted: false,
+    })
+      .select("_id")
+      .lean();
+    if (admins.length === 0) return;
+
+    await dispatchAutoEventPush({
+      eventKey: "SECURITY_ALERT",
+      recipientUserIds: admins.map((a) => a._id.toString()),
+      vars: {
+        name: "System Backup Alert",
+        action: reason,
+      },
+      clickUrl: "/dashboard/system",
+    });
+  } catch (alertErr) {
+    console.warn("[SystemBackup] Failed dispatching admin alert:", alertErr);
+  }
 }
 
 function serializePolicy(
@@ -139,6 +191,8 @@ function serializePolicy(
     backupRecipientEmail: formatBackupRecipientEmails(
       parseBackupRecipientEmails(doc.backupRecipientEmail),
     ),
+    emailBackupEncryptionEnabled: Boolean(doc.emailBackupEncryptionEnabled),
+    hasEmailBackupPassphrase: Boolean(doc.emailBackupPassphraseEnc),
     lastAutoBackupAt: doc.lastAutoBackupAt?.toISOString() ?? null,
     lastAutoBackupStatus: doc.lastAutoBackupStatus ?? null,
     lastAutoBackupMessage: doc.lastAutoBackupMessage ?? null,
@@ -225,7 +279,7 @@ export async function getSystemOverview(requestHeaders?: Headers | null) {
 
   const [collections, policyDoc] = await Promise.all([
     readLiveCounts(),
-    getOrInitPolicyDoc(),
+    getOrInitPolicyDoc(true),
   ]);
 
   const maskedHost = maskMongoHost(serverEnv.mongodbUri);
@@ -263,10 +317,12 @@ export async function updateSystemBackupPolicy(
     retentionCount?: number;
     emailBackupOnAuto?: boolean;
     backupRecipientEmail?: string;
+    emailBackupEncryptionEnabled?: boolean;
+    emailBackupPassphrase?: string;
   },
 ) {
   await connectDB();
-  const policyDoc = await getOrInitPolicyDoc();
+  const policyDoc = await getOrInitPolicyDoc(true);
 
   const before = serializePolicy(policyDoc);
 
@@ -284,6 +340,28 @@ export async function updateSystemBackupPolicy(
       parseBackupRecipientEmails(input.backupRecipientEmail),
     );
   }
+  if (input.emailBackupPassphrase && input.emailBackupPassphrase.length > 0) {
+    policyDoc.emailBackupPassphraseEnc = sealSecretText(
+      input.emailBackupPassphrase,
+      getBackupPassphraseSecret(),
+    );
+  }
+
+  const nextEncryptionEnabled =
+    input.emailBackupEncryptionEnabled !== undefined
+      ? input.emailBackupEncryptionEnabled
+      : Boolean(policyDoc.emailBackupEncryptionEnabled);
+
+  if (nextEncryptionEnabled && !policyDoc.emailBackupPassphraseEnc) {
+    throw badRequest(
+      "Please enter a backup lock password (min 6 characters) before enabling email backup encryption",
+    );
+  }
+
+  if (input.emailBackupEncryptionEnabled !== undefined) {
+    policyDoc.emailBackupEncryptionEnabled = input.emailBackupEncryptionEnabled;
+  }
+
   policyDoc.updatedBy = toObjectId(actor.id, "actorId");
   await policyDoc.save();
 
@@ -293,7 +371,7 @@ export async function updateSystemBackupPolicy(
     entityType: "SYSTEM",
     entityId: policyDoc._id,
     action: "UPDATED",
-    summary: `${actor.name} updated system auto-backup policy (Auto: ${after.autoBackupEnabled ? "ON" : "OFF"}, Retention: ${after.retentionCount}, Email Copy: ${after.emailBackupOnAuto ? "ON" : "OFF"})`,
+    summary: `${actor.name} updated system auto-backup policy (Auto: ${after.autoBackupEnabled ? "ON" : "OFF"}, Retention: ${after.retentionCount}, Email Copy: ${after.emailBackupOnAuto ? "ON" : "OFF"}, Lock: ${after.emailBackupEncryptionEnabled ? "ON" : "OFF"})`,
     changes: {
       before: before as unknown as Record<string, unknown>,
       after: after as unknown as Record<string, unknown>,
@@ -348,27 +426,29 @@ function buildExportFilename(
   includeCredentials: boolean,
   isEncrypted: boolean,
   compressed: boolean,
+  dateOverride?: Date | string,
+  uniqueSuffix = "",
 ) {
+  const dateObj = dateOverride ? new Date(dateOverride) : new Date();
   const datePart = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Dhaka",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date());
+  }).format(dateObj);
   const scope = includeCredentials ? "full" : "audit";
-  const ext = compressed
-    ? ".json.gz"
-    : isEncrypted
-      ? ".jjbackup.json"
-      : ".ejson.json";
-  return `jomajatra-${scope}-backup-${datePart}${ext}`;
+  const ext =
+    isEncrypted && compressed
+      ? ".jjbackup.json.gz"
+      : isEncrypted
+        ? ".jjbackup.json"
+        : compressed
+          ? ".json.gz"
+          : ".ejson.json";
+  return `jomajatra-${scope}-backup-${datePart}${uniqueSuffix}${ext}`;
 }
 
-/**
- * Captures and stores a gzipped EJSON snapshot in MongoDB (and optionally emails
- * an off-site gzipped copy to Admin).
- */
-export async function createSystemBackup(
+async function captureAndDeliverBackup(
   actor: AuthUser | null,
   input: {
     trigger?: BackupTrigger;
@@ -428,7 +508,7 @@ export async function createSystemBackup(
     createdBy: actor ? toObjectId(actor.id, "actorId") : null,
   });
 
-  const policyDoc = await getOrInitPolicyDoc();
+  const policyDoc = await getOrInitPolicyDoc(true);
   await pruneAutoSnapshots(policyDoc.retentionCount);
 
   if (actor) {
@@ -440,6 +520,8 @@ export async function createSystemBackup(
       performedBy: actor.id,
     });
   }
+
+  const failedRecipients: string[] = [];
 
   if (input.sendEmailCopy) {
     const activeAdmin = await UserModel.findOne({
@@ -455,18 +537,59 @@ export async function createSystemBackup(
     );
 
     if (recipients.length > 0) {
-      const filename = buildExportFilename(true, false, true);
+      let emailBuffer = compressedData;
+      let isEncrypted = false;
+      try {
+        const emailPassphrase = resolveStoredEmailPassphrase(policyDoc);
+        if (emailPassphrase) {
+          const locked = buildBackupEnvelope({
+            rawCollections,
+            systemSettings: rawSystemSettings as Record<string, unknown> | null,
+            exportedBy: actor
+              ? { id: actor.id, name: actor.name }
+              : { name: "Automated Daily Cron" },
+            includeCredentials: true,
+            note: input.note || "",
+            passphrase: emailPassphrase,
+            exportedAt: envelope.exportedAt,
+          });
+          emailBuffer = zlib.gzipSync(
+            Buffer.from(JSON.stringify(locked.envelope, null, 2), "utf8"),
+          );
+          isEncrypted = true;
+        }
+      } catch (encErr) {
+        const reason =
+          encErr instanceof Error
+            ? encErr.message
+            : "Could not encrypt backup email payload";
+        failedRecipients.push(...recipients);
+        await notifyAdminBackupIssue(reason);
+        const saved = await SystemBackupModel.findById(created._id)
+          .populate("createdBy", "name email role")
+          .lean();
+        return {
+          snapshot: saved ? { ...saved, id: saved._id.toString() } : null,
+          failedRecipients,
+        };
+      }
+
+      const filename = buildExportFilename(
+        true,
+        isEncrypted,
+        true,
+        created.createdAt,
+      );
       const triggerLabel =
         trigger === "AUTO_CRON" ? "Scheduled Daily Cron" : "Manual Snapshot";
 
-      // Deliver independently so one mailbox glitch does not block secondary backup inboxes
-      await Promise.allSettled(
-        recipients.map((targetEmail) => {
+      const deliveryResults = await Promise.all(
+        recipients.map(async (targetEmail) => {
           const isPrimaryAdmin =
             Boolean(activeAdmin?.email) &&
             targetEmail === activeAdmin!.email.trim().toLowerCase();
 
-          return safeSendEmail({
+          const ok = await safeSendEmail({
             to: targetEmail,
             ...buildBackupSnapshotEmail({
               recipientName: isPrimaryAdmin
@@ -475,28 +598,264 @@ export async function createSystemBackup(
               triggerLabel,
               filename,
               checksumSha256,
-              compressedBytes: compressedData.length,
+              compressedBytes: emailBuffer.length,
               counts,
               capturedAt: created.createdAt,
+              encrypted: isEncrypted,
               appBaseUrl,
             }),
             attachments: [
               {
                 filename,
-                content: compressedData,
+                content: emailBuffer,
                 contentType: "application/gzip",
               },
             ],
           });
+          return { targetEmail, ok };
         }),
       );
+
+      for (const res of deliveryResults) {
+        if (!res.ok) {
+          failedRecipients.push(res.targetEmail);
+        }
+      }
+
+      if (failedRecipients.length > 0) {
+        await notifyAdminBackupIssue(
+          `Off-site backup email delivery failed for ${failedRecipients.join(", ")}`,
+        );
+      }
     }
   }
 
   const saved = await SystemBackupModel.findById(created._id)
     .populate("createdBy", "name email role")
     .lean();
-  return saved ? { ...saved, id: saved._id.toString() } : null;
+  return {
+    snapshot: saved ? { ...saved, id: saved._id.toString() } : null,
+    failedRecipients,
+  };
+}
+
+/**
+ * Captures and stores a gzipped EJSON snapshot in MongoDB (and optionally emails
+ * an off-site copy to Admin + configured extra emails).
+ */
+export async function createSystemBackup(
+  actor: AuthUser | null,
+  input: {
+    trigger?: BackupTrigger;
+    title?: string;
+    note?: string;
+    sendEmailCopy?: boolean;
+  },
+  appBaseUrl?: string,
+) {
+  const { snapshot } = await captureAndDeliverBackup(actor, input, appBaseUrl);
+  return snapshot;
+}
+
+/**
+ * Packages all non-deleted saved snapshots in chronological order (optionally encrypted
+ * with the configured backup lock password) and sends them to backup recipients.
+ */
+export async function syncSavedBackupsToEmails(
+  actor: AuthUser,
+  input: { onlyExtraEmails: boolean },
+  appBaseUrl?: string,
+): Promise<ISyncBackupsEmailResult> {
+  await connectDB();
+
+  if (!serverEnv.smtpHost || !serverEnv.smtpUser || !serverEnv.smtpPass) {
+    throw badRequest(
+      "SMTP email server is not configured. Add SMTP credentials before syncing backups.",
+    );
+  }
+
+  const [policyDoc, activeAdmin, snaps] = await Promise.all([
+    getOrInitPolicyDoc(true),
+    UserModel.findOne({
+      role: "ADMIN",
+      status: "ACTIVE",
+      isDeleted: false,
+    })
+      .select("name email")
+      .lean(),
+    SystemBackupModel.find({ isDeleted: false })
+      .select("+compressedData")
+      .sort({ createdAt: 1 }),
+  ]);
+
+  if (snaps.length === 0) {
+    throw badRequest("No saved backup snapshots found to sync.");
+  }
+
+  const recipients = input.onlyExtraEmails
+    ? parseBackupRecipientEmails(policyDoc.backupRecipientEmail)
+    : resolveBackupRecipients(
+        policyDoc.backupRecipientEmail,
+        activeAdmin?.email,
+      );
+
+  if (recipients.length === 0) {
+    throw badRequest(
+      input.onlyExtraEmails
+        ? "No extra backup emails are configured in your policy."
+        : "No valid recipient emails resolved for backup delivery.",
+    );
+  }
+
+  const emailPassphrase = resolveStoredEmailPassphrase(policyDoc);
+  const encrypted = Boolean(emailPassphrase);
+
+  const dateCounts = new Map<string, number>();
+  const preparedItems: Array<{
+    capturedAt: Date;
+    title: string;
+    filename: string;
+    sizeBytes: number;
+    buffer: Buffer;
+  }> = [];
+
+  for (const snap of snaps) {
+    const decompressed = zlib.gunzipSync(snap.compressedData).toString("utf8");
+    const parsed = parseAndValidateBackupEnvelope(decompressed);
+
+    let finalBuffer: Buffer = snap.compressedData;
+    if (emailPassphrase) {
+      const locked = buildBackupEnvelope({
+        rawCollections: parsed.collections,
+        systemSettings: parsed.systemSettings,
+        exportedBy: parsed.exportedBy || { name: actor.name },
+        includeCredentials: true,
+        note: snap.note || snap.title,
+        passphrase: emailPassphrase,
+        exportedAt: parsed.exportedAt,
+      });
+      finalBuffer = zlib.gzipSync(
+        Buffer.from(JSON.stringify(locked.envelope, null, 2), "utf8"),
+      );
+    }
+
+    const dayKey = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Dhaka",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(snap.createdAt));
+    const idx = (dateCounts.get(dayKey) || 0) + 1;
+    dateCounts.set(dayKey, idx);
+    const suffix = idx > 1 ? `-${idx}` : "";
+
+    const filename = buildExportFilename(
+      true,
+      encrypted,
+      true,
+      snap.createdAt,
+      suffix,
+    );
+
+    preparedItems.push({
+      capturedAt: snap.createdAt,
+      title: snap.title,
+      filename,
+      sizeBytes: finalBuffer.length,
+      buffer: finalBuffer,
+    });
+  }
+
+  // Keep every email comfortably under Gmail's 25 MB attachment ceiling
+  const MAX_BATCH_BYTES = 15 * 1024 * 1024;
+  const MAX_BATCH_FILES = 20;
+  const batches: Array<typeof preparedItems> = [];
+  let currentBatch: typeof preparedItems = [];
+  let currentBatchBytes = 0;
+
+  for (const item of preparedItems) {
+    if (
+      currentBatch.length > 0 &&
+      (currentBatch.length >= MAX_BATCH_FILES ||
+        currentBatchBytes + item.sizeBytes > MAX_BATCH_BYTES)
+    ) {
+      batches.push(currentBatch);
+      currentBatch = [];
+      currentBatchBytes = 0;
+    }
+    currentBatch.push(item);
+    currentBatchBytes += item.sizeBytes;
+  }
+  if (currentBatch.length > 0) {
+    batches.push(currentBatch);
+  }
+
+  const failedSet = new Set<string>();
+  const primaryEmail = activeAdmin?.email?.trim().toLowerCase() || "";
+
+  for (let b = 0; b < batches.length; b++) {
+    const batch = batches[b];
+    const batchBytes = batch.reduce((sum, item) => sum + item.sizeBytes, 0);
+
+    const results = await Promise.all(
+      recipients.map(async (targetEmail) => {
+        const isPrimary = Boolean(primaryEmail) && targetEmail === primaryEmail;
+        const ok = await safeSendEmail({
+          to: targetEmail,
+          ...buildBackupArchiveSyncEmail({
+            recipientName: isPrimary ? activeAdmin?.name || "Admin" : "Admin",
+            encrypted,
+            totalBytes: batchBytes,
+            batchIndex: b + 1,
+            totalBatches: batches.length,
+            items: batch.map((i) => ({
+              capturedAt: i.capturedAt,
+              title: i.title,
+              filename: i.filename,
+              sizeBytes: i.sizeBytes,
+            })),
+            appBaseUrl,
+          }),
+          attachments: batch.map((i) => ({
+            filename: i.filename,
+            content: i.buffer,
+            contentType: "application/gzip",
+          })),
+        });
+        return { targetEmail, ok };
+      }),
+    );
+
+    for (const r of results) {
+      if (!r.ok) failedSet.add(r.targetEmail);
+    }
+  }
+
+  const failedRecipients = Array.from(failedSet);
+  const totalBytes = preparedItems.reduce((sum, i) => sum + i.sizeBytes, 0);
+  const totalKb = Math.max(1, Math.round(totalBytes / 1024));
+
+  await logActivity({
+    entityType: "SYSTEM",
+    action: "UPDATED",
+    summary: `${actor.name} synced ${preparedItems.length} saved backup snapshot(s) (${encrypted ? "AES-256-GCM locked" : "unencrypted"}) to ${recipients.join(", ")}`,
+    performedBy: actor.id,
+  });
+
+  if (failedRecipients.length > 0) {
+    await notifyAdminBackupIssue(
+      `Manual backup archive sync failed for ${failedRecipients.join(", ")}`,
+    );
+  }
+
+  return {
+    snapshotCount: preparedItems.length,
+    recipients,
+    failedRecipients,
+    encrypted,
+    totalKb,
+    batches: batches.length,
+  };
 }
 
 /**
@@ -835,7 +1194,7 @@ export async function runAutomatedCronBackup(appBaseUrl?: string) {
   }
 
   try {
-    const snap = await createSystemBackup(
+    const { snapshot: snap, failedRecipients } = await captureAndDeliverBackup(
       null,
       {
         trigger: "AUTO_CRON",
@@ -847,15 +1206,20 @@ export async function runAutomatedCronBackup(appBaseUrl?: string) {
 
     policyDoc.lastAutoBackupAt = new Date();
     policyDoc.lastAutoBackupStatus = "SUCCESS";
-    policyDoc.lastAutoBackupMessage = snap
+    const baseMsg = snap
       ? `Saved "${snap.title}" (${snap.counts.deposits} deposits, ${snap.counts.users} members)`
       : "Backup completed";
+    policyDoc.lastAutoBackupMessage =
+      failedRecipients.length > 0
+        ? `${baseMsg} — Warning: email failed for ${failedRecipients.join(", ")}`
+        : baseMsg;
     await policyDoc.save();
 
     return {
       executed: true,
       backupId: snap?.id || null,
       checksumSha256: snap?.checksumSha256 || null,
+      failedRecipients,
     };
   } catch (err) {
     policyDoc.lastAutoBackupAt = new Date();
@@ -863,6 +1227,9 @@ export async function runAutomatedCronBackup(appBaseUrl?: string) {
     policyDoc.lastAutoBackupMessage =
       err instanceof Error ? err.message : "Automated backup failed";
     await policyDoc.save();
+    await notifyAdminBackupIssue(
+      `Automated daily backup failed: ${policyDoc.lastAutoBackupMessage}`,
+    );
     throw err;
   }
 }

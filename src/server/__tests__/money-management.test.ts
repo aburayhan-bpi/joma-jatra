@@ -19,6 +19,8 @@ import {
   buildBackupEnvelope,
   decodeRawBackupContent,
   parseAndValidateBackupEnvelope,
+  sealSecretText,
+  unsealSecretText,
 } from "../modules/system/backup-codec";
 import {
   formatBackupRecipientEmails,
@@ -49,6 +51,7 @@ import { resolveRuntimeTopology } from "../modules/system/runtime-topology";
 import {
   executeRestoreSchema,
   exportSystemBackupSchema,
+  syncBackupsEmailSchema,
   updateBackupPolicySchema,
   updateSiteConfigSchema,
 } from "../modules/system/system.validation";
@@ -69,6 +72,7 @@ import { updateGroupMissionSchema } from "../../app/api/v1/dashboard/mission/rou
 import { applySiteBrandingToEmail } from "../shared/email";
 import {
   buildAdminPasswordResetEmail,
+  buildBackupArchiveSyncEmail,
   buildBackupSnapshotEmail,
   buildChargeAllocationEmail,
   buildCustomNotificationEmail,
@@ -930,6 +934,30 @@ describe("Domain Zod Validations", () => {
       ),
     ).toEqual(["admin@jomajatra.app", "extra@gmail.com"]);
 
+    // Sealed email passphrase crypto roundtrip + policy/sync validation checks
+    const sealed = sealSecretText("MySuperSecret!26", "server-key-123");
+    expect(sealed.startsWith("v1:")).toBe(true);
+    expect(sealed).not.toContain("MySuperSecret!26");
+    expect(unsealSecretText(sealed, "server-key-123")).toBe(
+      "MySuperSecret!26",
+    );
+    expect(() => unsealSecretText(sealed, "wrong-server-key")).toThrow();
+    expect(
+      updateBackupPolicySchema.safeParse({
+        emailBackupEncryptionEnabled: true,
+        emailBackupPassphrase: "short",
+      }).success,
+    ).toBe(false);
+    expect(
+      updateBackupPolicySchema.safeParse({
+        emailBackupEncryptionEnabled: true,
+        emailBackupPassphrase: "ValidLockPassword1!",
+      }).success,
+    ).toBe(true);
+    expect(syncBackupsEmailSchema.safeParse({ onlyExtraEmails: true }).success).toBe(
+      true,
+    );
+
     const rawCollections = {
       users: [
         {
@@ -1013,9 +1041,14 @@ describe("Domain Zod Validations", () => {
     expect(decrypted.wasEncrypted).toBe(true);
     expect(decrypted.counts.deposits).toBe(1);
 
-    // 5. Sanitized export blocks restore cleanly (no password hashes)
+    // 5. Sanitized export blocks restore cleanly & strips sealed passphrase
     const sanitized = buildBackupEnvelope({
       rawCollections,
+      systemSettings: {
+        key: "backup_policy",
+        emailBackupEncryptionEnabled: true,
+        emailBackupPassphraseEnc: sealed,
+      },
       exportedBy: null,
       includeCredentials: false,
     });
@@ -1023,6 +1056,12 @@ describe("Domain Zod Validations", () => {
       JSON.stringify(sanitized.envelope),
     );
     expect(parsedSanitized.blockingErrors.length).toBeGreaterThan(0);
+    expect("emailBackupPassphraseEnc" in (parsedSanitized.systemSettings || {})).toBe(
+      false,
+    );
+    expect(parsedSanitized.systemSettings?.emailBackupEncryptionEnabled).toBe(
+      false,
+    );
 
     // 6. Email templates render safely
     const resetMail = buildAdminPasswordResetEmail({
@@ -1037,14 +1076,33 @@ describe("Domain Zod Validations", () => {
     const backupMail = buildBackupSnapshotEmail({
       recipientName: "Abu Rayhan",
       triggerLabel: "Scheduled Daily Cron",
-      filename: "jomajatra-full-backup-2026-12-01.json.gz",
+      filename: "jomajatra-full-backup-2026-12-01.jjbackup.json.gz",
       checksumSha256: plain.checksumSha256,
       compressedBytes: 2048,
       counts: { users: 4, paymentAccounts: 7, deposits: 6, depositReturns: 0 },
       capturedAt: depDate,
+      encrypted: true,
     });
-    expect(backupMail.subject).toContain("Backup Snapshot");
+    expect(backupMail.subject).toContain("[Locked]");
     expect(backupMail.html).toContain(plain.checksumSha256);
+    expect(backupMail.html).toContain("AES-256-GCM Password Locked");
+
+    const syncMail = buildBackupArchiveSyncEmail({
+      recipientName: "Admin",
+      encrypted: true,
+      totalBytes: 15360,
+      items: [
+        {
+          capturedAt: depDate,
+          title: "Auto Daily Backup — 02 Dec 2026",
+          filename: "jomajatra-full-backup-2026-12-02.jjbackup.json.gz",
+          sizeBytes: 6415,
+        },
+      ],
+    });
+    expect(syncMail.subject).toContain("Saved Backups Sync");
+    expect(syncMail.subject).toContain("[Locked]");
+    expect(syncMail.html).toContain("jomajatra-full-backup-2026-12-02.jjbackup.json.gz");
 
     // 7. Admin member email update validation & security alert templates
     const parsedEmailUpdate = updateMemberSchema.safeParse({

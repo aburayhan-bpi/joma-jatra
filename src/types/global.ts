@@ -925,6 +925,8 @@ export interface ISystemBackupPolicy {
   retentionCount: number;
   emailBackupOnAuto: boolean;
   backupRecipientEmail: string;
+  emailBackupEncryptionEnabled: boolean;
+  hasEmailBackupPassphrase: boolean;
   lastAutoBackupAt?: string | null;
   lastAutoBackupStatus?: "SUCCESS" | "FAILED" | null;
   lastAutoBackupMessage?: string | null;
@@ -943,7 +945,24 @@ export interface IUpdateSystemPolicyPayload {
   retentionCount?: number;
   emailBackupOnAuto?: boolean;
   backupRecipientEmail?: string;
+  emailBackupEncryptionEnabled?: boolean;
+  emailBackupPassphrase?: string;
 }
+
+export interface ISyncBackupsEmailPayload {
+  onlyExtraEmails?: boolean;
+}
+
+export interface ISyncBackupsEmailResult {
+  snapshotCount: number;
+  recipients: string[];
+  failedRecipients: string[];
+  encrypted: boolean;
+  totalKb: number;
+  batches: number;
+}
+
+export type ISyncBackupsEmailResponse = IBaseResponse<ISyncBackupsEmailResult>;
 
 export interface ISystemBackupRecord {
   id: string;

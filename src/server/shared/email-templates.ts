@@ -1412,12 +1412,18 @@ export function buildBackupSnapshotEmail(params: {
     depositReturns: number;
   };
   capturedAt: Date | string;
+  encrypted?: boolean;
   appBaseUrl?: string;
 }): EmailTemplatePayload {
   const resolvedBaseUrl = getAppBaseUrl(params.appBaseUrl);
   const systemUrl = `${resolvedBaseUrl}/dashboard/system`;
   const kb = Math.max(1, Math.round(params.compressedBytes / 1024));
   const dateLabel = formatShortDate(params.capturedAt);
+  const lockBadgeHtml = params.encrypted
+    ? `<div style="margin-bottom:14px;padding:9px 12px;border-radius:4px;background:#ecfdf5;border:1px solid #a7f3d0;font-size:12px;color:#065f46;">
+        <strong>AES-256-GCM Password Locked:</strong> Your configured backup lock password is required in <em>Restore &amp; Preview</em> to unlock this file.
+      </div>`
+    : "";
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -1452,10 +1458,15 @@ export function buildBackupSnapshotEmail(params: {
               <p style="margin:0 0 16px 0;font-size:13px;line-height:1.6;color:#475569;">
                 Hi ${escapeHtml(params.recipientName)}, attached is a verified BSON EJSON off-site database snapshot (<strong style="color:#0f172a;">${escapeHtml(params.triggerLabel)}</strong>, ${kb} KB gzip). Keep this file secure — restore from <em>System &amp; Backups</em> whenever needed.
               </p>
+              ${lockBadgeHtml}
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:4px;font-size:12px;margin-bottom:18px;">
                 <tr>
                   <td style="padding:8px 12px;color:#64748b;">File</td>
                   <td style="padding:8px 12px;text-align:right;font-family:${MONO_STACK};font-weight:600;color:#0f172a;">${escapeHtml(params.filename)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:8px 12px;border-top:1px solid #e2e8f0;color:#64748b;">Protection</td>
+                  <td style="padding:8px 12px;border-top:1px solid #e2e8f0;text-align:right;font-weight:600;color:${params.encrypted ? "#046c4e" : "#475569"};">${params.encrypted ? "AES-256-GCM Encrypted" : "Gzipped EJSON (Unencrypted)"}</td>
                 </tr>
                 <tr>
                   <td style="padding:8px 12px;border-top:1px solid #e2e8f0;color:#64748b;">Records Included</td>
@@ -1481,8 +1492,120 @@ export function buildBackupSnapshotEmail(params: {
 </html>`;
 
   return {
-    subject: `JomaJatra Backup Snapshot (${dateLabel}) — ${params.triggerLabel}`,
-    text: `Hi ${params.recipientName},\n\nAttached is your JomaJatra EJSON backup snapshot (${params.filename}, ${kb} KB).\nSHA-256: ${params.checksumSha256}\nMembers: ${params.counts.users}, Accounts: ${params.counts.paymentAccounts}, Deposits: ${params.counts.deposits}, Returns: ${params.counts.depositReturns}\n\nManage backups: ${systemUrl}`,
+    subject: `JomaJatra Backup Snapshot (${dateLabel}) — ${params.triggerLabel}${params.encrypted ? " [Locked]" : ""}`,
+    text: `Hi ${params.recipientName},\n\nAttached is your JomaJatra EJSON backup snapshot (${params.filename}, ${kb} KB).\nProtection: ${params.encrypted ? "AES-256-GCM Encrypted (Backup lock password required to restore)" : "Unencrypted gzipped EJSON"}\nSHA-256: ${params.checksumSha256}\nMembers: ${params.counts.users}, Accounts: ${params.counts.paymentAccounts}, Deposits: ${params.counts.deposits}, Returns: ${params.counts.depositReturns}\n\nManage backups: ${systemUrl}`,
+    html,
+  };
+}
+
+export function buildBackupArchiveSyncEmail(params: {
+  recipientName: string;
+  encrypted: boolean;
+  totalBytes: number;
+  batchIndex?: number;
+  totalBatches?: number;
+  items: Array<{
+    capturedAt: Date | string;
+    title: string;
+    filename: string;
+    sizeBytes: number;
+  }>;
+  appBaseUrl?: string;
+}): EmailTemplatePayload {
+  const resolvedBaseUrl = getAppBaseUrl(params.appBaseUrl);
+  const systemUrl = `${resolvedBaseUrl}/dashboard/system`;
+  const totalKb = Math.max(1, Math.round(params.totalBytes / 1024));
+  const firstDate = params.items[0]
+    ? formatShortDate(params.items[0].capturedAt)
+    : "—";
+  const lastDate = params.items[params.items.length - 1]
+    ? formatShortDate(params.items[params.items.length - 1].capturedAt)
+    : "—";
+  const batchSuffix =
+    params.totalBatches && params.totalBatches > 1 && params.batchIndex
+      ? ` (Part ${params.batchIndex}/${params.totalBatches})`
+      : "";
+
+  const rowsHtml = params.items
+    .map((item, idx) => {
+      const kb = Math.max(1, Math.round(item.sizeBytes / 1024));
+      return `<tr style="background:${idx % 2 === 0 ? "#ffffff" : "#f8fafc"};">
+        <td style="padding:8px 10px;border-top:1px solid #e2e8f0;font-size:12px;color:#0f172a;white-space:nowrap;">${escapeHtml(formatShortDate(item.capturedAt))}</td>
+        <td style="padding:8px 10px;border-top:1px solid #e2e8f0;font-size:12px;color:#0f172a;font-weight:600;">${escapeHtml(item.title)}</td>
+        <td style="padding:8px 10px;border-top:1px solid #e2e8f0;font-family:${MONO_STACK};font-size:11px;color:#334155;">${escapeHtml(item.filename)}</td>
+        <td style="padding:8px 10px;border-top:1px solid #e2e8f0;font-size:11px;color:#475569;text-align:right;white-space:nowrap;">${kb} KB</td>
+      </tr>`;
+    })
+    .join("");
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  ${FONT_LINK}
+</head>
+<body style="margin:0;padding:0;background:#eef2f5;font-family:${FONT_STACK};color:#0f172a;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f5;padding:28px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:#ffffff;border:1px solid #d1dce5;border-top:4px solid #046c4e;border-radius:4px;overflow:hidden;">
+          <tr>
+            <td style="padding:18px 24px;border-bottom:1px solid #e2e8f0;background:#ffffff;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td>${renderLogoImg(34, resolvedBaseUrl)}</td>
+                  <td align="right" valign="middle">
+                    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#046c4e;">Historical Backup Sync${escapeHtml(batchSuffix)}</div>
+                    <div style="font-size:12px;font-weight:600;color:#0f172a;margin-top:2px;">${escapeHtml(firstDate)} &rarr; ${escapeHtml(lastDate)}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 24px;">
+              <h1 style="margin:0 0 8px 0;font-size:18px;font-weight:700;color:#0f172a;">
+                JomaJatra Saved Snapshots Sync (${params.items.length} Files)
+              </h1>
+              <p style="margin:0 0 14px 0;font-size:13px;line-height:1.6;color:#475569;">
+                Hi ${escapeHtml(params.recipientName)}, attached are <strong style="color:#0f172a;">${params.items.length}</strong> database snapshots (${totalKb} KB total) synced from <em>System &amp; Backups</em>.
+              </p>
+              ${
+                params.encrypted
+                  ? `<div style="margin-bottom:14px;padding:9px 12px;border-radius:4px;background:#ecfdf5;border:1px solid #a7f3d0;font-size:12px;color:#065f46;">
+                      <strong>AES-256-GCM Password Locked:</strong> Every file in this archive requires your backup lock password to restore.
+                    </div>`
+                  : ""
+              }
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e2e8f0;border-radius:4px;border-collapse:collapse;margin-bottom:18px;">
+                <thead>
+                  <tr style="background:#f1f5f9;">
+                    <th align="left" style="padding:8px 10px;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;">Date</th>
+                    <th align="left" style="padding:8px 10px;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;">Snapshot</th>
+                    <th align="left" style="padding:8px 10px;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;">File</th>
+                    <th align="right" style="padding:8px 10px;font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;">Size</th>
+                  </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+              </table>
+              <div style="text-align:center;">
+                <a href="${escapeHtml(systemUrl)}" style="display:inline-block;padding:10px 20px;background:#046c4e;color:#ffffff;font-size:13px;font-weight:600;text-decoration:none;border-radius:4px;">
+                  Open System &amp; Backups &rarr;
+                </a>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return {
+    subject: `JomaJatra Saved Backups Sync (${firstDate} to ${lastDate}) — ${params.items.length} Files${params.encrypted ? " [Locked]" : ""}${batchSuffix}`,
+    text: `Hi ${params.recipientName},\n\nAttached are ${params.items.length} JomaJatra backup snapshots (${totalKb} KB total).\nProtection: ${params.encrypted ? "AES-256-GCM Encrypted (Backup lock password required to restore)" : "Unencrypted gzipped EJSON"}\n\n${params.items.map((item) => `- ${formatShortDate(item.capturedAt)} | ${item.title} | ${item.filename}`).join("\n")}\n\nManage backups: ${systemUrl}`,
     html,
   };
 }

@@ -6,9 +6,11 @@ import AppSelect from "@/components/shared/AppSelect";
 import ConfirmModal from "@/components/shared/ConfirmModal";
 import CopyButton from "@/components/shared/CopyButton";
 import CustomButton from "@/components/shared/CustomButton";
+import CustomModal from "@/components/shared/CustomModal";
 import EmptyState from "@/components/shared/EmptyState";
 import InlineLoader from "@/components/shared/InlineLoader";
 import PageHeader from "@/components/shared/PageHeader";
+import SecretInput from "@/components/shared/SecretInput";
 import StatusPill from "@/components/shared/StatusPill";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -16,6 +18,7 @@ import {
   useGetSystemBackupsQuery,
   useGetSystemOverviewQuery,
   useRestoreSystemBackupRecordMutation,
+  useSyncBackupsToEmailMutation,
   useUpdateBackupPolicyMutation,
 } from "@/redux/api/system/systemApi";
 import { selectCurrentUser } from "@/redux/features/user/authSlice";
@@ -146,6 +149,11 @@ export default function SystemManagementPage() {
     useState<ISystemBackupRecord | null>(null);
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncOnlyExtra, setSyncOnlyExtra] = useState(false);
+
+  const [syncBackups, { isLoading: isSyncing }] =
+    useSyncBackupsToEmailMutation();
 
   const overview = overviewRes?.data;
   const health = overview?.health;
@@ -164,6 +172,10 @@ export default function SystemManagementPage() {
     string | null
   >(null);
   const [recipientDraft, setRecipientDraft] = useState("");
+  const [emailEncryptionOverride, setEmailEncryptionOverride] = useState<
+    boolean | null
+  >(null);
+  const [emailPassphraseDraft, setEmailPassphraseDraft] = useState("");
 
   const autoBackupEnabled =
     autoBackupOverride ?? policy?.autoBackupEnabled ?? true;
@@ -171,6 +183,8 @@ export default function SystemManagementPage() {
     retentionOverride ?? String(policy?.retentionCount ?? 14);
   const emailBackupOnAuto =
     emailAutoOverride ?? policy?.emailBackupOnAuto ?? false;
+  const emailEncryptionEnabled =
+    emailEncryptionOverride ?? policy?.emailBackupEncryptionEnabled ?? false;
   const backupRecipientEmail =
     recipientEmailOverride ?? policy?.backupRecipientEmail ?? "";
   const primaryAdminEmail = user?.email?.trim().toLowerCase() || "";
@@ -261,16 +275,62 @@ export default function SystemManagementPage() {
       finalEmails = committed;
     }
 
+    const trimmedPass = emailPassphraseDraft.trim();
+    if (
+      emailEncryptionEnabled &&
+      !trimmedPass &&
+      !policy?.hasEmailBackupPassphrase
+    ) {
+      toast.error(
+        "Please create a backup lock password (min 6 characters) before enabling email lock",
+      );
+      return;
+    }
+    if (trimmedPass && trimmedPass.length < 6) {
+      toast.error("Backup lock password must be at least 6 characters");
+      return;
+    }
+
     try {
       await updatePolicy({
         autoBackupEnabled,
         retentionCount: numericRetention,
         emailBackupOnAuto,
         backupRecipientEmail: formatBackupRecipientEmails(finalEmails),
+        emailBackupEncryptionEnabled: emailEncryptionEnabled,
+        ...(trimmedPass ? { emailBackupPassphrase: trimmedPass } : {}),
       }).unwrap();
+      setAutoBackupOverride(null);
+      setRetentionOverride(null);
+      setEmailAutoOverride(null);
+      setRecipientEmailOverride(null);
+      setEmailPassphraseDraft("");
+      setEmailEncryptionOverride(null);
       toast.success("Auto-backup policy saved");
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Failed to update backup policy"));
+    }
+  };
+
+  const handleSyncOldBackups = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await syncBackups({ onlyExtraEmails: syncOnlyExtra }).unwrap();
+      const info = res.data;
+      if (info && info.failedRecipients.length > 0) {
+        toast.warning(
+          `Sent ${info.snapshotCount} backup(s), but failed for: ${info.failedRecipients.join(", ")}`,
+        );
+      } else {
+        toast.success(
+          info
+            ? `Sent ${info.snapshotCount} saved backup(s) (${info.totalKb} KB) to ${info.recipients.join(", ")}`
+            : "Saved backups synced to email",
+        );
+      }
+      setSyncModalOpen(false);
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to sync saved backups"));
     }
   };
 
@@ -781,16 +841,89 @@ export default function SystemManagementPage() {
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-1">
+          <div className="p-3 rounded border border-border bg-muted/20 space-y-2.5">
+            <div className="space-y-1 text-xs">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <label
+                  htmlFor="sys-email-lock"
+                  className="inline-flex items-center gap-2.5 font-semibold text-foreground cursor-pointer select-none"
+                >
+                  <Checkbox
+                    id="sys-email-lock"
+                    checked={emailEncryptionEnabled}
+                    onCheckedChange={(checked) =>
+                      setEmailEncryptionOverride(checked === true)
+                    }
+                  />
+                  <span>Password-Lock Backup Emails</span>
+                </label>
+                {emailEncryptionEnabled && policy?.hasEmailBackupPassphrase ? (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#ecfdf5] text-[#046c4e] border border-[#a7f3d0] text-[10px] font-medium">
+                    <Lock className="w-2.5 h-2.5" />
+                    Active (AES-256)
+                  </span>
+                ) : !emailEncryptionEnabled &&
+                  policy?.hasEmailBackupPassphrase ? (
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-muted text-muted-foreground border border-border text-[10px] font-medium">
+                    Lock OFF (Password kept)
+                  </span>
+                ) : null}
+              </div>
+              <p className="pl-6 text-muted-foreground">
+                Locks emailed backup files with AES-256 so nobody can open them without your password—even if Gmail is hacked.
+              </p>
+            </div>
+
+            {emailEncryptionEnabled && (
+              <div className="pl-6 space-y-1">
+                <SecretInput
+                  name="backup-lock-password"
+                  autoComplete="new-password"
+                  placeholder={
+                    policy?.hasEmailBackupPassphrase
+                      ? "Password already saved — leave blank to keep it, or type a new one"
+                      : "Create a backup lock password (min 6 characters)"
+                  }
+                  value={emailPassphraseDraft}
+                  onChange={(e) => setEmailPassphraseDraft(e.target.value)}
+                  className="w-full h-9 px-3 rounded border border-input bg-card text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary/15"
+                />
+                <p className="text-[11px] text-muted-foreground">
+                  Save Policy after enabling. Never written inside emails—you will need this password when restoring an emailed file.
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <p className="text-[11px] text-muted-foreground">
               {policy?.lastAutoBackupMessage || "Manual snapshots are never auto-pruned."}
             </p>
-            <CustomButton
-              type="submit"
-              btnText="Save Policy"
-              loading={isSavingPolicy}
-              className="h-9 px-4 bg-primary text-primary-foreground hover:bg-brand-dark cursor-pointer text-xs"
-            />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!health?.smtpConfigured}
+                onClick={() => {
+                  setSyncOnlyExtra(false);
+                  setSyncModalOpen(true);
+                }}
+                title={
+                  health?.smtpConfigured
+                    ? "Send all saved snapshots with dates to configured backup email(s)"
+                    : "Configure SMTP credentials first"
+                }
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded border border-input bg-card text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer transition-colors"
+              >
+                <Mail className="w-3.5 h-3.5 text-primary" />
+                Sync Old Backups
+              </button>
+              <CustomButton
+                type="submit"
+                btnText="Save Policy"
+                loading={isSavingPolicy}
+                className="h-9 px-4 bg-primary text-primary-foreground hover:bg-brand-dark cursor-pointer text-xs"
+              />
+            </div>
           </div>
         </form>
 
@@ -1096,6 +1229,102 @@ export default function SystemManagementPage() {
         onConfirm={handleConfirmDelete}
         onClose={() => setDeletingBackup(null)}
       />
+
+      <CustomModal
+        isOpen={syncModalOpen}
+        onClose={() => setSyncModalOpen(false)}
+        title="Sync Saved Backups to Email"
+        className="max-w-md"
+      >
+        <form onSubmit={handleSyncOldBackups} className="space-y-4">
+          <div className="p-3 rounded border border-border bg-muted/35 text-xs space-y-2">
+            <p className="text-foreground leading-relaxed">
+              Sends all existing saved snapshots from the database—with their original dates—together so every backup inbox stays in sync.
+            </p>
+            <div className="flex items-center justify-between pt-1 border-t border-border/70">
+              <span className="text-muted-foreground">Protection mode</span>
+              <span
+                className={`font-semibold ${
+                  policy?.emailBackupEncryptionEnabled &&
+                  policy?.hasEmailBackupPassphrase
+                    ? "text-[#046c4e]"
+                    : "text-foreground"
+                }`}
+              >
+                {policy?.emailBackupEncryptionEnabled &&
+                policy?.hasEmailBackupPassphrase
+                  ? "Password Locked (.jjbackup.json.gz)"
+                  : "Unlocked Gzip (.json.gz)"}
+              </span>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <span className="text-muted-foreground shrink-0">Recipients</span>
+              <span className="text-right font-medium text-foreground break-all">
+                {syncOnlyExtra && recipientEmails.length > 0
+                  ? recipientEmails.join(", ")
+                  : [primaryAdminEmail, ...recipientEmails]
+                      .filter(Boolean)
+                      .join(", ")}
+              </span>
+            </div>
+          </div>
+
+          {(emailPassphraseDraft.trim() ||
+            emailEncryptionOverride !== null ||
+            recipientDraft.trim() ||
+            recipientEmailOverride !== null) && (
+            <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-2">
+              Tip: You have unsaved changes in Backup Policy—click{" "}
+              <strong>Save Policy</strong> first so Sync uses your new settings.
+            </p>
+          )}
+
+          {policy?.hasEmailBackupPassphrase &&
+            !policy?.emailBackupEncryptionEnabled &&
+            emailEncryptionOverride === null && (
+              <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2.5 py-2">
+                Note: Your lock password is saved, but{" "}
+                <strong>Password-Lock Backup Emails</strong> is currently{" "}
+                <strong>OFF</strong>. Turn that checkbox ON and click{" "}
+                <strong>Save Policy</strong> first if you want locked files.
+              </p>
+            )}
+
+          {recipientEmails.length > 0 && (
+            <label
+              htmlFor="sync-only-extra"
+              className="flex items-center gap-2 text-xs text-foreground cursor-pointer select-none"
+            >
+              <Checkbox
+                id="sync-only-extra"
+                checked={syncOnlyExtra}
+                onCheckedChange={(checked) =>
+                  setSyncOnlyExtra(checked === true)
+                }
+              />
+              <span>
+                Send only to Extra Email(s) ({recipientEmails.join(", ")})
+              </span>
+            </label>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setSyncModalOpen(false)}
+              className="h-9 px-3.5 rounded border border-input bg-card text-xs font-medium text-foreground hover:bg-muted cursor-pointer"
+            >
+              Cancel
+            </button>
+            <CustomButton
+              type="submit"
+              btnText="Send Saved Backups"
+              loading={isSyncing}
+              className="h-9 px-4 bg-primary text-primary-foreground hover:bg-brand-dark cursor-pointer text-xs"
+            />
+          </div>
+        </form>
+      </CustomModal>
     </div>
   );
 }

@@ -8,6 +8,8 @@ import {
   IPreviewRestoreResponse,
   ISiteConfigResponse,
   ISoftDeleteResponse,
+  ISyncBackupsEmailPayload,
+  ISyncBackupsEmailResponse,
   ISystemBackupResponse,
   ISystemBackupsQuery,
   ISystemBackupsResponse,
@@ -33,6 +35,27 @@ const systemApi = baseApi.injectEndpoints({
         method: "PATCH",
         body,
       }),
+      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          const updatedPolicy = data?.data;
+          if (updatedPolicy) {
+            dispatch(
+              systemApi.util.updateQueryData(
+                "getSystemOverview",
+                undefined,
+                (draft) => {
+                  if (draft?.data) {
+                    draft.data.policy = updatedPolicy;
+                  }
+                },
+              ),
+            );
+          }
+        } catch {
+          // Handled cleanly by component error toast
+        }
+      },
       invalidatesTags: ["System", "ActivityLogs"],
     }),
     getSystemBackups: builder.query<
@@ -62,6 +85,17 @@ const systemApi = baseApi.injectEndpoints({
     >({
       query: (body) => ({
         url: "/admin/system/backups/export",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["ActivityLogs"],
+    }),
+    syncBackupsToEmail: builder.mutation<
+      ISyncBackupsEmailResponse,
+      ISyncBackupsEmailPayload
+    >({
+      query: (body) => ({
+        url: "/admin/system/backups/sync-email",
         method: "POST",
         body,
       }),
@@ -147,6 +181,7 @@ export const {
   useGetSystemBackupsQuery,
   useCreateSystemBackupMutation,
   useExportSystemBackupMutation,
+  useSyncBackupsToEmailMutation,
   usePreviewSystemRestoreMutation,
   useExecuteSystemRestoreMutation,
   useDeleteSystemBackupMutation,

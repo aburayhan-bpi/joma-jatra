@@ -38,6 +38,18 @@ export const updateBackupPolicySchema = z.object({
       raw ? formatBackupRecipientEmails(parseBackupRecipientEmails(raw)) : "",
     )
     .optional(),
+  emailBackupEncryptionEnabled: z.boolean().optional(),
+  emailBackupPassphrase: z
+    .string()
+    .max(128, "Backup lock password must not exceed 128 characters")
+    .refine((val) => val === "" || val.length >= 6, {
+      message: "Backup lock password must be at least 6 characters",
+    })
+    .optional(),
+});
+
+export const syncBackupsEmailSchema = z.object({
+  onlyExtraEmails: z.boolean().optional().default(false),
 });
 
 export const createSystemBackupSchema = z.object({

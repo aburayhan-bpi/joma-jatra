@@ -140,13 +140,14 @@ export async function sendEmail(options: SendEmailOptions): Promise<boolean> {
  * Non-fatal wrapper for notification emails (receipts, welcome, role updates).
  * Ensures a temporary SMTP/network glitch never rolls back or fails a financial API call.
  */
-export async function safeSendEmail(options: SendEmailOptions): Promise<void> {
+export async function safeSendEmail(options: SendEmailOptions): Promise<boolean> {
   try {
-    await sendEmail(options);
+    return await sendEmail(options);
   } catch (err) {
     console.error(
       `[EMAIL_ERROR] Failed sending "${options.subject}" to ${options.to}:`,
       err,
     );
+    return false;
   }
 }
