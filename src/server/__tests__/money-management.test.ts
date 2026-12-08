@@ -27,7 +27,7 @@ import {
   parseBackupRecipientEmails,
   resolveBackupRecipients,
 } from "../../lib/backup-recipients";
-import { normalizeSiteConfig } from "../../lib/site-config";
+import { normalizeSiteConfig, resolvePwaIconSet } from "../../lib/site-config";
 import {
   buildCanonicalReceiptNo,
   buildLegacyReceiptSearchConditions,
@@ -1513,6 +1513,36 @@ describe("Domain Zod Validations", () => {
     expect(parsedEncWithSettings.systemSettings?.groupMissionTitle).toBe(
       "Annual Fund",
     );
+
+    // PWA icon resolution: default icons, Cloudinary 192/512/180 PNG transforms, and custom fallback
+    const defaultIcons = resolvePwaIconSet("/joma-jatra-icononly.png");
+    expect(defaultIcons.hasCustomIcon).toBe(false);
+    expect(defaultIcons.icon192.url).toBe("/icons/icon-192x192.png");
+    expect(defaultIcons.icon512.url).toBe("/icons/icon-512x512.png");
+
+    const cldIcons = resolvePwaIconSet(
+      "https://res.cloudinary.com/demo/image/upload/v123/icon.webp",
+    );
+    expect(cldIcons.hasCustomIcon).toBe(true);
+    expect(cldIcons.isCloudinary).toBe(true);
+    expect(cldIcons.icon192.url).toBe(
+      "https://res.cloudinary.com/demo/image/upload/c_pad,w_192,h_192,f_png/v123/icon.webp",
+    );
+    expect(cldIcons.icon512.url).toBe(
+      "https://res.cloudinary.com/demo/image/upload/c_pad,w_512,h_512,f_png/v123/icon.webp",
+    );
+    expect(cldIcons.appleTouch.url).toBe(
+      "https://res.cloudinary.com/demo/image/upload/c_pad,w_180,h_180,b_rgb:f6faf7,f_png/v123/icon.webp",
+    );
+
+    const extIcons = resolvePwaIconSet("https://cdn.example.com/app-icon.png");
+    expect(extIcons.hasCustomIcon).toBe(true);
+    expect(extIcons.isCloudinary).toBe(false);
+    expect(extIcons.icon192).toEqual({
+      url: "https://cdn.example.com/app-icon.png",
+      sizes: "any",
+      type: "image/png",
+    });
   });
 
   it("generates canonical immutable receipt numbers and syncs email templates", () => {

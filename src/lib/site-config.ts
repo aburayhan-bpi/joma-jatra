@@ -110,3 +110,94 @@ export function normalizeSiteConfig(
     ),
   };
 }
+
+function inferImageMimeType(url: string): string | undefined {
+  const clean = url.split("?")[0]?.toLowerCase() || "";
+  if (clean.endsWith(".png")) return "image/png";
+  if (clean.endsWith(".jpg") || clean.endsWith(".jpeg")) return "image/jpeg";
+  if (clean.endsWith(".webp")) return "image/webp";
+  return undefined;
+}
+
+function toCloudinarySizedPngUrl(
+  rawUrl: string,
+  size: number,
+  bgHex?: string,
+): string | null {
+  const match = rawUrl.match(
+    /^(https?:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(.+)$/i,
+  );
+  if (!match) return null;
+  const [, prefix, rest] = match;
+  const bgPart = bgHex ? `,b_rgb:${bgHex}` : "";
+  return `${prefix}c_pad,w_${size},h_${size}${bgPart},f_png/${rest}`;
+}
+
+export interface PwaResolvedIconEntry {
+  url: string;
+  sizes: string;
+  type?: string;
+}
+
+/**
+ * Resolves exact 192x192 PNG, 512x512 PNG, and 180x180 Apple Touch icons so Android
+ * WebAPK updates and browser favicons stay reliable whenever the site icon changes.
+ */
+export function resolvePwaIconSet(iconLogoUrl?: string | null): {
+  hasCustomIcon: boolean;
+  isCloudinary: boolean;
+  icon192: PwaResolvedIconEntry;
+  icon512: PwaResolvedIconEntry;
+  appleTouch: PwaResolvedIconEntry;
+} {
+  const trimmed = (iconLogoUrl || "").trim();
+  const hasCustomIcon =
+    Boolean(trimmed) &&
+    trimmed !== DEFAULT_SITE_CONFIG.iconLogoUrl &&
+    isSafeBrandImageUrl(trimmed);
+
+  if (!hasCustomIcon) {
+    return {
+      hasCustomIcon: false,
+      isCloudinary: false,
+      icon192: {
+        url: "/icons/icon-192x192.png",
+        sizes: "192x192",
+        type: "image/png",
+      },
+      icon512: {
+        url: "/icons/icon-512x512.png",
+        sizes: "512x512",
+        type: "image/png",
+      },
+      appleTouch: {
+        url: "/icons/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    };
+  }
+
+  const cld192 = toCloudinarySizedPngUrl(trimmed, 192);
+  const cld512 = toCloudinarySizedPngUrl(trimmed, 512);
+  const cldApple = toCloudinarySizedPngUrl(trimmed, 180, "f6faf7");
+
+  if (cld192 && cld512 && cldApple) {
+    return {
+      hasCustomIcon: true,
+      isCloudinary: true,
+      icon192: { url: cld192, sizes: "192x192", type: "image/png" },
+      icon512: { url: cld512, sizes: "512x512", type: "image/png" },
+      appleTouch: { url: cldApple, sizes: "180x180", type: "image/png" },
+    };
+  }
+
+  const mime = inferImageMimeType(trimmed);
+  return {
+    hasCustomIcon: true,
+    isCloudinary: false,
+    icon192: { url: trimmed, sizes: "any", ...(mime ? { type: mime } : {}) },
+    icon512: { url: trimmed, sizes: "any", ...(mime ? { type: mime } : {}) },
+    appleTouch: { url: trimmed, sizes: "any", ...(mime ? { type: mime } : {}) },
+  };
+}

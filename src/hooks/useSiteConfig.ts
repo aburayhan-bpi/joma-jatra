@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_SITE_CONFIG } from "@/lib/site-config";
+import { DEFAULT_SITE_CONFIG, resolvePwaIconSet } from "@/lib/site-config";
 import { useGetSiteConfigQuery } from "@/redux/api/system/systemApi";
 import { ISiteConfig } from "@/types/global";
 import { useEffect } from "react";
@@ -20,9 +20,7 @@ export function useSiteConfig(): {
     if (typeof document === "undefined") return;
     document.title = siteConfig.siteName;
 
-    const hasCustomIcon =
-      Boolean(siteConfig.iconLogoUrl) &&
-      siteConfig.iconLogoUrl !== DEFAULT_SITE_CONFIG.iconLogoUrl;
+    const icons = resolvePwaIconSet(siteConfig.iconLogoUrl);
 
     const syncLink = (
       selector: string,
@@ -61,26 +59,22 @@ export function useSiteConfig(): {
       }
     };
 
-    if (hasCustomIcon) {
-      syncLink('link[rel="icon"], link[rel="shortcut icon"]', siteConfig.iconLogoUrl);
-      syncLink('link[rel="apple-touch-icon"]', siteConfig.iconLogoUrl);
-    } else {
-      syncLink('link[rel="icon"]:not([sizes="512x512"]), link[rel="shortcut icon"]', "/icons/icon-192x192.png", {
-        sizes: "192x192",
-        type: "image/png",
-      });
-      const icon512 = document.querySelector<HTMLLinkElement>(
-        'link[rel="icon"][sizes="512x512"]',
-      );
-      if (icon512) {
-        icon512.setAttribute("href", "/icons/icon-512x512.png");
-        icon512.type = "image/png";
-      }
-      syncLink('link[rel="apple-touch-icon"]', "/icons/apple-touch-icon.png", {
-        sizes: "180x180",
-        type: "image/png",
-      });
+    syncLink(
+      'link[rel="icon"]:not([sizes="512x512"]), link[rel="shortcut icon"]',
+      icons.icon192.url,
+      { sizes: icons.icon192.sizes, type: icons.icon192.type },
+    );
+    const icon512 = document.querySelector<HTMLLinkElement>(
+      'link[rel="icon"][sizes="512x512"]',
+    );
+    if (icon512) {
+      icon512.setAttribute("href", icons.icon512.url);
+      if (icons.icon512.type) icon512.type = icons.icon512.type;
     }
+    syncLink('link[rel="apple-touch-icon"]', icons.appleTouch.url, {
+      sizes: icons.appleTouch.sizes,
+      type: icons.appleTouch.type,
+    });
   }, [siteConfig.siteName, siteConfig.iconLogoUrl]);
 
   return {

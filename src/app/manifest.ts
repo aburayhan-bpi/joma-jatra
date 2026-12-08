@@ -1,14 +1,6 @@
-import { DEFAULT_SITE_CONFIG } from "@/lib/site-config";
+import { resolvePwaIconSet } from "@/lib/site-config";
 import { getCachedSiteConfig } from "@/server/modules/system/site-config.service";
 import type { MetadataRoute } from "next";
-
-function inferIconMimeType(url: string): string | undefined {
-  const clean = url.split("?")[0]?.toLowerCase() || "";
-  if (clean.endsWith(".png")) return "image/png";
-  if (clean.endsWith(".jpg") || clean.endsWith(".jpeg")) return "image/jpeg";
-  if (clean.endsWith(".webp")) return "image/webp";
-  return undefined;
-}
 
 /**
  * Web App Manifest (/manifest.webmanifest)
@@ -16,47 +8,58 @@ function inferIconMimeType(url: string): string | undefined {
  */
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const siteConfig = await getCachedSiteConfig();
-  const hasCustomIcon =
-    siteConfig.iconLogoUrl &&
-    siteConfig.iconLogoUrl !== DEFAULT_SITE_CONFIG.iconLogoUrl;
-  const customMime = hasCustomIcon
-    ? inferIconMimeType(siteConfig.iconLogoUrl)
-    : undefined;
-  const manifestIcons: MetadataRoute.Manifest["icons"] = hasCustomIcon
-    ? [
-        {
-          src: siteConfig.iconLogoUrl,
-          sizes: "any",
-          ...(customMime ? { type: customMime } : {}),
-          purpose: "any",
-        },
-      ]
-    : [
-        {
-          src: "/icons/icon-192x192.png",
-          sizes: "192x192",
-          type: "image/png",
-          purpose: "any",
-        },
-        {
-          src: "/icons/icon-192x192.png",
-          sizes: "192x192",
-          type: "image/png",
-          purpose: "maskable",
-        },
-        {
-          src: "/icons/icon-512x512.png",
-          sizes: "512x512",
-          type: "image/png",
-          purpose: "any",
-        },
-        {
-          src: "/icons/icon-512x512.png",
-          sizes: "512x512",
-          type: "image/png",
-          purpose: "maskable",
-        },
-      ];
+  const icons = resolvePwaIconSet(siteConfig.iconLogoUrl);
+
+  const manifestIcons: MetadataRoute.Manifest["icons"] =
+    icons.hasCustomIcon && !icons.isCloudinary
+      ? [
+          {
+            src: icons.icon192.url,
+            sizes: icons.icon192.sizes,
+            ...(icons.icon192.type ? { type: icons.icon192.type } : {}),
+            purpose: "any",
+          },
+        ]
+      : [
+          {
+            src: icons.icon192.url,
+            sizes: icons.icon192.sizes,
+            ...(icons.icon192.type ? { type: icons.icon192.type } : {}),
+            purpose: "any",
+          },
+          ...(!icons.hasCustomIcon
+            ? [
+                {
+                  src: icons.icon192.url,
+                  sizes: icons.icon192.sizes,
+                  ...(icons.icon192.type ? { type: icons.icon192.type } : {}),
+                  purpose: "maskable" as const,
+                },
+              ]
+            : []),
+          {
+            src: icons.icon512.url,
+            sizes: icons.icon512.sizes,
+            ...(icons.icon512.type ? { type: icons.icon512.type } : {}),
+            purpose: "any",
+          },
+          ...(!icons.hasCustomIcon
+            ? [
+                {
+                  src: icons.icon512.url,
+                  sizes: icons.icon512.sizes,
+                  ...(icons.icon512.type ? { type: icons.icon512.type } : {}),
+                  purpose: "maskable" as const,
+                },
+              ]
+            : []),
+        ];
+
+  const shortcutIcon = {
+    src: icons.icon192.url,
+    sizes: icons.icon192.sizes,
+    ...(icons.icon192.type ? { type: icons.icon192.type } : {}),
+  };
 
   return {
     name: `${siteConfig.siteName} — ${siteConfig.tagline}`,
@@ -75,38 +78,14 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
         short_name: "Deposit",
         description: "Submit a new group savings deposit",
         url: "/dashboard/deposits?action=new",
-        icons: [
-          hasCustomIcon
-            ? {
-                src: siteConfig.iconLogoUrl,
-                sizes: "any",
-                ...(customMime ? { type: customMime } : {}),
-              }
-            : {
-                src: "/icons/icon-192x192.png",
-                sizes: "192x192",
-                type: "image/png",
-              },
-        ],
+        icons: [shortcutIcon],
       },
       {
         name: "Monthly Sheet",
         short_name: "Sheet",
         description: "View monthly group savings progress",
         url: "/dashboard/monthly-sheet",
-        icons: [
-          hasCustomIcon
-            ? {
-                src: siteConfig.iconLogoUrl,
-                sizes: "any",
-                ...(customMime ? { type: customMime } : {}),
-              }
-            : {
-                src: "/icons/icon-192x192.png",
-                sizes: "192x192",
-                type: "image/png",
-              },
-        ],
+        icons: [shortcutIcon],
       },
     ],
     icons: manifestIcons,
