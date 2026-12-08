@@ -20,6 +20,11 @@ import {
   decodeRawBackupContent,
   parseAndValidateBackupEnvelope,
 } from "../modules/system/backup-codec";
+import {
+  formatBackupRecipientEmails,
+  parseBackupRecipientEmails,
+  resolveBackupRecipients,
+} from "../../lib/backup-recipients";
 import { normalizeSiteConfig } from "../../lib/site-config";
 import {
   buildCanonicalReceiptNo,
@@ -881,6 +886,49 @@ describe("Domain Zod Validations", () => {
     expect(updateBackupPolicySchema.safeParse({ retentionCount: 14 }).success).toBe(
       true,
     );
+
+    // Multi-recipient backup email validation & normalization
+    const validMultiPolicy = updateBackupPolicySchema.safeParse({
+      backupRecipientEmail: "First@Gmail.com ; second@gmail.com, first@gmail.com",
+    });
+    expect(validMultiPolicy.success).toBe(true);
+    if (validMultiPolicy.success) {
+      expect(validMultiPolicy.data.backupRecipientEmail).toBe(
+        "first@gmail.com, second@gmail.com",
+      );
+    }
+    expect(
+      updateBackupPolicySchema.safeParse({ backupRecipientEmail: "" }).success,
+    ).toBe(true);
+    expect(
+      updateBackupPolicySchema.safeParse({
+        backupRecipientEmail: "first@gmail.com, not-an-email",
+      }).success,
+    ).toBe(false);
+    expect(
+      updateBackupPolicySchema.safeParse({
+        backupRecipientEmail:
+          "a@gmail.com, b@gmail.com, c@gmail.com, d@gmail.com, e@gmail.com, f@gmail.com",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      resolveBackupRecipients("", "Admin@JomaJatra.app"),
+    ).toEqual(["admin@jomajatra.app"]);
+    expect(
+      resolveBackupRecipients(
+        formatBackupRecipientEmails(
+          parseBackupRecipientEmails("One@Gmail.com, Two@Gmail.com"),
+        ),
+        "admin@jomajatra.app",
+      ),
+    ).toEqual(["admin@jomajatra.app", "one@gmail.com", "two@gmail.com"]);
+    expect(
+      resolveBackupRecipients(
+        "Admin@JomaJatra.app, extra@gmail.com",
+        "admin@jomajatra.app",
+      ),
+    ).toEqual(["admin@jomajatra.app", "extra@gmail.com"]);
 
     const rawCollections = {
       users: [

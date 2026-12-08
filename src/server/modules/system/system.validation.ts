@@ -1,3 +1,8 @@
+import {
+  formatBackupRecipientEmails,
+  MAX_BACKUP_RECIPIENT_EMAILS,
+  parseBackupRecipientEmails,
+} from "@/lib/backup-recipients";
 import { isSafeBrandImageUrl } from "@/lib/site-config";
 import { ANNOUNCEMENT_TONES } from "@/types/backend";
 import { z } from "zod";
@@ -7,10 +12,31 @@ export const updateBackupPolicySchema = z.object({
   retentionCount: z.number().int().min(3).max(30).optional(),
   emailBackupOnAuto: z.boolean().optional(),
   backupRecipientEmail: z
-    .union([
-      z.literal(""),
-      z.string().trim().email("Please enter a valid backup recipient email"),
-    ])
+    .string()
+    .transform((raw) => raw.trim())
+    .superRefine((raw, ctx) => {
+      if (!raw) return;
+      const emails = parseBackupRecipientEmails(raw);
+      if (emails.length > MAX_BACKUP_RECIPIENT_EMAILS) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `You can configure up to ${MAX_BACKUP_RECIPIENT_EMAILS} backup recipient emails`,
+        });
+        return;
+      }
+      const invalidEmail = emails.find(
+        (email) => !z.string().email().safeParse(email).success,
+      );
+      if (invalidEmail) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Please enter a valid backup recipient email (${invalidEmail})`,
+        });
+      }
+    })
+    .transform((raw) =>
+      raw ? formatBackupRecipientEmails(parseBackupRecipientEmails(raw)) : "",
+    )
     .optional(),
 });
 

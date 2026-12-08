@@ -2951,7 +2951,7 @@
             "url": "{{baseUrl}}/admin/system/policy",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"autoBackupEnabled\": true,\n  \"retentionCount\": 14,\n  \"emailBackupOnAuto\": true,\n  \"backupRecipientEmail\": \"admin@jomajatra.app\"\n}"
+              "raw": "{\n  \"autoBackupEnabled\": true,\n  \"retentionCount\": 14,\n  \"emailBackupOnAuto\": true,\n  \"backupRecipientEmail\": \"backup@gmail.com, secondary@gmail.com\"\n}"
             }
           },
           "response": [
@@ -2968,7 +2968,7 @@
                 "url": "{{baseUrl}}/admin/system/policy",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"autoBackupEnabled\": true,\n  \"retentionCount\": 14,\n  \"emailBackupOnAuto\": true,\n  \"backupRecipientEmail\": \"admin@jomajatra.app\"\n}"
+                  "raw": "{\n  \"autoBackupEnabled\": true,\n  \"retentionCount\": 14,\n  \"emailBackupOnAuto\": true,\n  \"backupRecipientEmail\": \"backup@gmail.com, secondary@gmail.com\"\n}"
                 }
               },
               "status": "OK",
@@ -2980,7 +2980,7 @@
                   "value": "application/json"
                 }
               ],
-              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Auto-backup policy updated successfully\",\n  \"data\": {\n    \"autoBackupEnabled\": true,\n    \"retentionCount\": 14,\n    \"emailBackupOnAuto\": true,\n    \"backupRecipientEmail\": \"admin@jomajatra.app\",\n    \"lastAutoBackupAt\": null,\n    \"lastAutoBackupStatus\": null,\n    \"lastAutoBackupMessage\": null\n  }\n}"
+              "body": "{\n  \"success\": true,\n  \"statusCode\": 200,\n  \"message\": \"Auto-backup policy updated successfully\",\n  \"data\": {\n    \"autoBackupEnabled\": true,\n    \"retentionCount\": 14,\n    \"emailBackupOnAuto\": true,\n    \"backupRecipientEmail\": \"backup@gmail.com, secondary@gmail.com\",\n    \"lastAutoBackupAt\": null,\n    \"lastAutoBackupStatus\": null,\n    \"lastAutoBackupMessage\": null\n  }\n}"
             }
           ]
         },

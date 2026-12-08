@@ -98,7 +98,7 @@ function CreateSnapshotForm({
             onCheckedChange={(checked) => setSendEmailCopy(checked === true)}
           />
           <span>
-            Also send a compressed off-site copy (.json.gz) to Admin email
+            Also send a compressed off-site copy (.json.gz) to Admin &amp; extra backup emails
           </span>
         </label>
       )}

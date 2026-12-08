@@ -20,6 +20,12 @@ import {
 } from "@/redux/api/system/systemApi";
 import { selectCurrentUser } from "@/redux/features/user/authSlice";
 import { useAppSelector } from "@/redux/hooks";
+import {
+  formatBackupRecipientEmails,
+  isValidBackupEmail,
+  MAX_BACKUP_RECIPIENT_EMAILS,
+  parseBackupRecipientEmails,
+} from "@/lib/backup-recipients";
 import { BACKUP_TRIGGERS, BackupTrigger } from "@/types/backend";
 import { ISystemBackupRecord } from "@/types/global";
 import { formatDateTime } from "@/utils/formatDate";
@@ -39,6 +45,7 @@ import {
   Lock,
   Mail,
   Monitor,
+  Plus,
   RefreshCw,
   RotateCcw,
   SearchX,
@@ -47,6 +54,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  X,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -155,6 +163,7 @@ export default function SystemManagementPage() {
   const [recipientEmailOverride, setRecipientEmailOverride] = useState<
     string | null
   >(null);
+  const [recipientDraft, setRecipientDraft] = useState("");
 
   const autoBackupEnabled =
     autoBackupOverride ?? policy?.autoBackupEnabled ?? true;
@@ -164,6 +173,10 @@ export default function SystemManagementPage() {
     emailAutoOverride ?? policy?.emailBackupOnAuto ?? false;
   const backupRecipientEmail =
     recipientEmailOverride ?? policy?.backupRecipientEmail ?? "";
+  const primaryAdminEmail = user?.email?.trim().toLowerCase() || "";
+  const recipientEmails = parseBackupRecipientEmails(backupRecipientEmail).filter(
+    (email) => email !== primaryAdminEmail,
+  );
 
   if (!isAdmin) {
     return (
@@ -185,6 +198,49 @@ export default function SystemManagementPage() {
   const backups = backupsRes?.data || [];
   const meta = backupsRes?.meta;
 
+  const commitRecipientInput = (rawValue: string): string[] | null => {
+    const incoming = parseBackupRecipientEmails(rawValue);
+    if (incoming.length === 0) {
+      setRecipientDraft("");
+      return recipientEmails;
+    }
+
+    const invalid = incoming.find((email) => !isValidBackupEmail(email));
+    if (invalid) {
+      toast.error(`Please enter a valid email address (${invalid})`);
+      return null;
+    }
+
+    const filteredIncoming = incoming.filter((email) => {
+      if (primaryAdminEmail && email === primaryAdminEmail) {
+        toast.info(
+          `${primaryAdminEmail} already receives backups automatically as the primary Admin`,
+        );
+        return false;
+      }
+      return true;
+    });
+
+    const merged = parseBackupRecipientEmails(
+      [...recipientEmails, ...filteredIncoming].join(", "),
+    );
+    if (merged.length > MAX_BACKUP_RECIPIENT_EMAILS) {
+      toast.error(
+        `You can add up to ${MAX_BACKUP_RECIPIENT_EMAILS} extra backup emails`,
+      );
+      return null;
+    }
+
+    setRecipientEmailOverride(formatBackupRecipientEmails(merged));
+    setRecipientDraft("");
+    return merged;
+  };
+
+  const handleRemoveRecipient = (targetEmail: string) => {
+    const next = recipientEmails.filter((email) => email !== targetEmail);
+    setRecipientEmailOverride(formatBackupRecipientEmails(next));
+  };
+
   const handleSavePolicy = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericRetention = Number(retentionCount);
@@ -197,12 +253,20 @@ export default function SystemManagementPage() {
       return;
     }
 
+    // Automatically absorb any pending email left in the input box on Save
+    let finalEmails = recipientEmails;
+    if (recipientDraft.trim()) {
+      const committed = commitRecipientInput(recipientDraft);
+      if (!committed) return;
+      finalEmails = committed;
+    }
+
     try {
       await updatePolicy({
         autoBackupEnabled,
         retentionCount: numericRetention,
         emailBackupOnAuto,
-        backupRecipientEmail: backupRecipientEmail.trim(),
+        backupRecipientEmail: formatBackupRecipientEmails(finalEmails),
       }).unwrap();
       toast.success("Auto-backup policy saved");
     } catch (err) {
@@ -641,21 +705,79 @@ export default function SystemManagementPage() {
 
             <div className="space-y-1.5">
               <label className="block text-xs font-medium text-text-description">
-                Off-Site Backup Email (Optional override)
+                Extra Off-Site Backup Emails (Optional)
               </label>
-              <input
-                type="email"
-                name="offsite-backup-email"
-                autoComplete="off"
-                data-lpignore="true"
-                data-1p-ignore="true"
-                data-bwignore="true"
-                data-form-type="other"
-                placeholder={user?.email || "Defaults to active Admin email"}
-                value={backupRecipientEmail}
-                onChange={(e) => setRecipientEmailOverride(e.target.value)}
-                className="w-full h-9 px-3 rounded border border-input bg-card text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/15"
-              />
+
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  inputMode="email"
+                  name="offsite-backup-email"
+                  autoComplete="off"
+                  data-lpignore="true"
+                  data-1p-ignore="true"
+                  data-bwignore="true"
+                  data-form-type="other"
+                  placeholder="Add extra Gmail & press Enter"
+                  value={recipientDraft}
+                  onChange={(e) => setRecipientDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === "," || e.key === ";") {
+                      e.preventDefault();
+                      commitRecipientInput(recipientDraft);
+                    }
+                  }}
+                  className="flex-1 min-w-0 h-9 px-3 rounded border border-input bg-card text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/15"
+                />
+                <button
+                  type="button"
+                  onClick={() => commitRecipientInput(recipientDraft)}
+                  disabled={
+                    !recipientDraft.trim() ||
+                    recipientEmails.length >= MAX_BACKUP_RECIPIENT_EMAILS
+                  }
+                  className="h-9 px-2.5 inline-flex items-center gap-1 rounded border border-input bg-muted/40 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Add
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {primaryAdminEmail && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-muted/70 text-foreground border border-border text-[11px] font-medium">
+                    <Lock className="w-3 h-3 shrink-0 text-primary" />
+                    <span className="max-w-[210px] truncate">
+                      {primaryAdminEmail}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">
+                      (Primary)
+                    </span>
+                  </span>
+                )}
+                {recipientEmails.map((email) => (
+                  <span
+                    key={email}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 text-[11px] font-medium"
+                  >
+                    <Mail className="w-3 h-3 shrink-0" />
+                    <span className="max-w-[200px] truncate">{email}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveRecipient(email)}
+                      aria-label={`Remove ${email}`}
+                      className="p-0.5 rounded hover:bg-primary/15 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+
+              <p className="text-[11px] text-muted-foreground">
+                Active Admin always receives backups automatically. Add up to{" "}
+                {MAX_BACKUP_RECIPIENT_EMAILS} extra emails to also receive future off-site copies.
+              </p>
             </div>
           </div>
 

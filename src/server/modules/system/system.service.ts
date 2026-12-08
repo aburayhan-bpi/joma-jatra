@@ -1,5 +1,10 @@
 import crypto from "node:crypto";
 import zlib from "node:zlib";
+import {
+  formatBackupRecipientEmails,
+  parseBackupRecipientEmails,
+  resolveBackupRecipients,
+} from "@/lib/backup-recipients";
 import { BackupTrigger } from "@/types/backend";
 import {
   ISystemBackupCounts,
@@ -131,7 +136,9 @@ function serializePolicy(
     autoBackupEnabled: doc.autoBackupEnabled,
     retentionCount: doc.retentionCount,
     emailBackupOnAuto: doc.emailBackupOnAuto,
-    backupRecipientEmail: doc.backupRecipientEmail || "",
+    backupRecipientEmail: formatBackupRecipientEmails(
+      parseBackupRecipientEmails(doc.backupRecipientEmail),
+    ),
     lastAutoBackupAt: doc.lastAutoBackupAt?.toISOString() ?? null,
     lastAutoBackupStatus: doc.lastAutoBackupStatus ?? null,
     lastAutoBackupMessage: doc.lastAutoBackupMessage ?? null,
@@ -273,7 +280,9 @@ export async function updateSystemBackupPolicy(
     policyDoc.emailBackupOnAuto = input.emailBackupOnAuto;
   }
   if (input.backupRecipientEmail !== undefined) {
-    policyDoc.backupRecipientEmail = input.backupRecipientEmail.trim();
+    policyDoc.backupRecipientEmail = formatBackupRecipientEmails(
+      parseBackupRecipientEmails(input.backupRecipientEmail),
+    );
   }
   policyDoc.updatedBy = toObjectId(actor.id, "actorId");
   await policyDoc.save();
@@ -440,32 +449,47 @@ export async function createSystemBackup(
     })
       .select("name email")
       .lean();
-    const targetEmail =
-      policyDoc.backupRecipientEmail?.trim() || activeAdmin?.email;
+    const recipients = resolveBackupRecipients(
+      policyDoc.backupRecipientEmail,
+      activeAdmin?.email,
+    );
 
-    if (targetEmail) {
+    if (recipients.length > 0) {
       const filename = buildExportFilename(true, false, true);
-      await safeSendEmail({
-        to: targetEmail,
-        ...buildBackupSnapshotEmail({
-          recipientName: activeAdmin?.name || "Admin",
-          triggerLabel:
-            trigger === "AUTO_CRON" ? "Scheduled Daily Cron" : "Manual Snapshot",
-          filename,
-          checksumSha256,
-          compressedBytes: compressedData.length,
-          counts,
-          capturedAt: created.createdAt,
-          appBaseUrl,
+      const triggerLabel =
+        trigger === "AUTO_CRON" ? "Scheduled Daily Cron" : "Manual Snapshot";
+
+      // Deliver independently so one mailbox glitch does not block secondary backup inboxes
+      await Promise.allSettled(
+        recipients.map((targetEmail) => {
+          const isPrimaryAdmin =
+            Boolean(activeAdmin?.email) &&
+            targetEmail === activeAdmin!.email.trim().toLowerCase();
+
+          return safeSendEmail({
+            to: targetEmail,
+            ...buildBackupSnapshotEmail({
+              recipientName: isPrimaryAdmin
+                ? activeAdmin?.name || "Admin"
+                : "Admin",
+              triggerLabel,
+              filename,
+              checksumSha256,
+              compressedBytes: compressedData.length,
+              counts,
+              capturedAt: created.createdAt,
+              appBaseUrl,
+            }),
+            attachments: [
+              {
+                filename,
+                content: compressedData,
+                contentType: "application/gzip",
+              },
+            ],
+          });
         }),
-        attachments: [
-          {
-            filename,
-            content: compressedData,
-            contentType: "application/gzip",
-          },
-        ],
-      });
+      );
     }
   }
 
