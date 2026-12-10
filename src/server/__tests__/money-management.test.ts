@@ -80,6 +80,7 @@ import {
   buildMemberEmailChangedEmail,
   buildPendingApprovalRequestEmail,
   buildReturnReceiptEmail,
+  getAppBaseUrl,
   makeReceiptRef,
 } from "../shared/email-templates";
 import {
@@ -1103,6 +1104,31 @@ describe("Domain Zod Validations", () => {
     expect(syncMail.subject).toContain("Saved Backups Sync");
     expect(syncMail.subject).toContain("[Locked]");
     expect(syncMail.html).toContain("jomajatra-full-backup-2026-12-02.jjbackup.json.gz");
+
+    // Ensure cron deployment-hash origins never leak into email logo/action URLs
+    const prevProdUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+    const prevVercelUrl = process.env.VERCEL_URL;
+    try {
+      process.env.VERCEL_PROJECT_PRODUCTION_URL = "joma-jatra.vercel.app";
+      process.env.VERCEL_URL = "joma-jatra-abc123456-team.vercel.app";
+      expect(
+        getAppBaseUrl("https://joma-jatra-abc123456-team.vercel.app"),
+      ).toBe("https://joma-jatra.vercel.app");
+      expect(getAppBaseUrl("http://localhost:3000")).toBe(
+        "https://joma-jatra.vercel.app",
+      );
+    } finally {
+      if (prevProdUrl === undefined) {
+        delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+      } else {
+        process.env.VERCEL_PROJECT_PRODUCTION_URL = prevProdUrl;
+      }
+      if (prevVercelUrl === undefined) {
+        delete process.env.VERCEL_URL;
+      } else {
+        process.env.VERCEL_URL = prevVercelUrl;
+      }
+    }
 
     // 7. Admin member email update validation & security alert templates
     const parsedEmailUpdate = updateMemberSchema.safeParse({

@@ -1,6 +1,9 @@
 import { sendResponse } from "@/server/core/api-response";
 import { unauthorized } from "@/server/core/app-error";
-import { withErrorHandler } from "@/server/core/route-handler";
+import {
+  getRequestOrigin,
+  withErrorHandler,
+} from "@/server/core/route-handler";
 import {
   runAutomatedCronBackup,
   verifyCronSecretHeader,
@@ -14,7 +17,7 @@ export const GET = withErrorHandler(async (req) => {
     throw unauthorized("Invalid or missing cron authorization secret");
   }
 
-  const data = await runAutomatedCronBackup(req.nextUrl.origin);
+  const data = await runAutomatedCronBackup(getRequestOrigin(req));
   return sendResponse({
     statusCode: 200,
     message: data.executed

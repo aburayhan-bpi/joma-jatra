@@ -119,19 +119,50 @@ function isLocalOrigin(url: string): boolean {
  * Always skips localhost so Gmail images and member login links never break.
  */
 export function getAppBaseUrl(requestOrigin?: string): string {
+  const prodDomainUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim().replace(/\/+$/, "")}`
+    : undefined;
+  const deploymentUrl = process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL.trim().replace(/\/+$/, "")}`
+    : undefined;
+
+  // Vercel Cron invokes routes via internal deployment-hash URLs (*.vercel.app), which
+  // are gated by Vercel Deployment Protection and return 401 to Gmail's image proxy.
+  const isProtectedDeploymentOrigin = (cleaned: string): boolean => {
+    if (deploymentUrl && cleaned.toLowerCase() === deploymentUrl.toLowerCase()) {
+      return Boolean(
+        prodDomainUrl &&
+          prodDomainUrl.toLowerCase() !== deploymentUrl.toLowerCase(),
+      );
+    }
+    if (
+      prodDomainUrl &&
+      cleaned.toLowerCase() !== prodDomainUrl.toLowerCase() &&
+      /^https?:\/\/.+-[a-z0-9]{8,}(?:-[a-z0-9-]+)?\.vercel\.app$/i.test(
+        cleaned,
+      )
+    ) {
+      return true;
+    }
+    return false;
+  };
+
   const candidates = [
-    requestOrigin,
     process.env.APP_URL,
     process.env.NEXT_PUBLIC_APP_URL,
-    process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : undefined,
-    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined,
+    requestOrigin,
+    prodDomainUrl,
+    deploymentUrl,
   ];
 
   for (const raw of candidates) {
     const cleaned = raw?.trim().replace(/\/+$/, "");
-    if (cleaned && /^https?:\/\//i.test(cleaned) && !isLocalOrigin(cleaned)) {
+    if (
+      cleaned &&
+      /^https?:\/\//i.test(cleaned) &&
+      !isLocalOrigin(cleaned) &&
+      !isProtectedDeploymentOrigin(cleaned)
+    ) {
       return cleaned;
     }
   }
